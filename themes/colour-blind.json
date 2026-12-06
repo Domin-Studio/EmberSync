@@ -11,7 +11,7 @@
     "background": "#0d1117", "surface": "#161b22", "surface_alt": "#1f2630", "sidebar": "#0a0d12",
     "text": "#f0f3f6", "text_muted": "#a8b3bf",
     "accent": "#56b4e9", "accent_2": "#0072b2", "accent_3": "#e69f00",
-    "border": "#2d3744", "button": "#0072b2", "button_text": "#ffffff",
+    "border": "#2d3744", "button": "#1d3b57", "button_text": "#f0f3f6",
     "success": "#56b4e9", "warning": "#f0e442", "danger": "#e69f00"
   },
   "typography": { "scale": 1.0, "monospace_values": false },

@@ -2,6 +2,7 @@
 
 use crate::style::{Colors, c};
 use eframe::egui::{self, Color32, RichText, Sense, Stroke, Ui, vec2};
+use egui_phosphor::regular as icon;
 use embersync_core::Rgb;
 use embersync_core::device::SupportLevel;
 use embersync_core::effect::{ParamDescriptor, ParamKind, ParamValue};
@@ -223,7 +224,15 @@ pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut Para
                     if color_button(ui, c) {
                         changed = true;
                     }
-                    if ui.small_button("×").on_hover_text("Remove colour").clicked() && i > 0 {
+                    if i > 0
+                        && ui
+                            .add(
+                                egui::Button::new(RichText::new(icon::X).size(12.0).color(col.muted))
+                                    .frame(false),
+                            )
+                            .on_hover_text("Remove colour")
+                            .clicked()
+                    {
                         remove = Some(i);
                     }
                 }
@@ -232,7 +241,18 @@ pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut Para
                     changed = true;
                 }
                 if p.len() < *max_colors as usize
-                    && ui.small_button("+").on_hover_text("Add colour").clicked()
+                    && ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(format!("{}  Add", icon::PLUS))
+                                    .size(12.5)
+                                    .color(col.text),
+                            )
+                            .fill(col.surface_alt)
+                            .stroke(egui::Stroke::new(1.0, col.border)),
+                        )
+                        .on_hover_text("Add colour")
+                        .clicked()
                 {
                     p.push(*p.last().unwrap_or(&Rgb::WHITE));
                     changed = true;
