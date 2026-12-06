@@ -118,19 +118,40 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
             tabs.push((Tab::Info, "Device information"));
             let tab = app.devices.tab.filter(|t| tabs.iter().any(|(x, _)| x == t)).unwrap_or(Tab::Overview);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new(kind_icon(d.info.kind)).size(26.0).color(col.accent));
-                ui.label(RichText::new(&d.display_name).size(22.0).strong().color(col.text));
-                widgets::support_badge(ui, &col, d.info.support);
+            crate::kit::card_frame(&col, false).inner_margin(20.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    crate::kit::icon_tile(ui, &col, kind_icon(d.info.kind), 60.0, col.accent);
+                    ui.add_space(6.0);
+                    ui.vertical(|ui| {
+                        ui.label(crate::kit::h(&d.display_name, 22.0, col.text));
+                        let conn = match &d.info.connection {
+                            embersync_core::device::Connection::Usb { .. } => "USB",
+                            embersync_core::device::Connection::Network { .. } => "Network",
+                            embersync_core::device::Connection::Mock => "Simulated",
+                            embersync_core::device::Connection::Plugin { .. } => "Plugin",
+                        };
+                        let fw = d.info.firmware.as_deref().map(|f| format!(" · firmware {f}")).unwrap_or_default();
+                        ui.label(RichText::new(format!("{} · {} · {conn}{fw}", d.info.vendor, d.info.kind.label())).color(col.muted));
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            widgets::support_badge(ui, &col, d.info.support);
+                            if let Some(SettingValue::Int(b)) = d.values.get(embersync_core::settings::keys::BATTERY) {
+                                ui.add_space(8.0);
+                                let charging = matches!(d.values.get(embersync_core::settings::keys::CHARGING), Some(SettingValue::Bool(true)));
+                                crate::kit::battery(ui, &col, *b, charging);
+                            }
+                        });
+                    });
+                });
             });
-            ui.horizontal(|ui| {
-                for (t, label) in &tabs {
-                    if ui.selectable_label(tab == *t, *label).clicked() {
-                        app.devices.tab = Some(*t);
-                    }
-                }
-            });
-            ui.separator();
+            ui.add_space(12.0);
+            let labels: Vec<&str> = tabs.iter().map(|(_, l)| *l).collect();
+            let idx = tabs.iter().position(|(t, _)| *t == tab).unwrap_or(0);
+            if let Some(i) = crate::kit::segmented(ui, &col, &labels, idx) {
+                app.devices.tab = Some(tabs[i].0);
+            }
+            ui.add_space(12.0);
             egui::ScrollArea::vertical().id_salt("devpage").show(ui, |ui| match tab {
                 Tab::Overview => overview(app, ui, &d),
                 Tab::Lighting => lighting(app, ui, &d),
@@ -150,7 +171,10 @@ fn overview(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEnt
         ui.horizontal(|ui| {
             if d.info.led_count() > 0 {
                 let mut enabled = d.enabled;
-                if ui.checkbox(&mut enabled, "Control this device's lighting").changed() {
+                let changed = crate::kit::toggle(ui, &col, &mut enabled).changed();
+                ui.label(RichText::new("Control lighting").color(col.text));
+                ui.add_space(12.0);
+                if changed {
                     app.send(Request::SetDeviceEnabled { device: d.info.id.clone(), enabled });
                 }
                 if ui.button(format!("{}  Identify", icon::EYE)).on_hover_text("Flash this device white for a moment").clicked() {

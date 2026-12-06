@@ -558,6 +558,7 @@ dependencies = [
  "eframe",
  "egui-phosphor",
  "embersync-core",
+ "embersync-engine",
  "embersync-market",
  "embersync-plugin",
  "embersync-theme",

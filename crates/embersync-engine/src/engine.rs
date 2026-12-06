@@ -874,6 +874,7 @@ fn refresh_status(slot: &mut Slot) {
         }
         Err(e) => {
             slot.values.remove(keys::BATTERY);
+            slot.values.remove(keys::CHARGING);
             tracing::debug!(device = %slot.driver.info().name, error = %e, "status read failed");
         }
     }

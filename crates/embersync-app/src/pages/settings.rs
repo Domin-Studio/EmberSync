@@ -18,7 +18,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         widgets::card(ui, &col, |ui| {
             widgets::section(ui, &col, "General");
             let mut autostart = *app.settings.autostart.get_or_insert_with(crate::platform::start_with_windows);
-            if ui.checkbox(&mut autostart, "Start EmberSync with Windows (background service only)").changed() {
+            if crate::kit::toggle_row(ui, &col, "Start with Windows", "Starts only the lightweight background service at sign-in.", &mut autostart) {
                 match crate::platform::set_start_with_windows(autostart) {
                     Ok(()) => app.settings.autostart = Some(autostart),
                     Err(e) => app.toast_err(format!("Could not change startup setting: {e}")),
@@ -30,12 +30,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.label("Maximum frame rate for animated effects");
                 changed |= ui.add(egui::Slider::new(&mut render.max_fps, 5..=60).suffix(" fps")).drag_stopped();
             });
-            changed |= ui.checkbox(&mut render.off_when_locked, "Turn lighting off while the PC is locked").changed();
+            changed |= crate::kit::toggle_row(ui, &col, "Lights off when locked", "Turn lighting off while the PC is locked.", &mut render.off_when_locked);
             if changed {
                 app.send(Request::SetRender { render });
             }
             let mut demo = st.demo_devices;
-            if ui.checkbox(&mut demo, "Show demo devices (try EmberSync without hardware)").changed() {
+            if crate::kit::toggle_row(ui, &col, "Demo devices", "Show simulated devices to try EmberSync without hardware.", &mut demo) {
                 app.send(Request::SetDemoDevices { enabled: demo });
             }
         });

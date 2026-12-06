@@ -86,24 +86,20 @@ pub fn accent_strip(ui: &mut Ui, col: &Colors, width: f32) {
     ui.painter().add(egui::Shape::mesh(mesh));
 }
 
-pub fn page_title(ui: &mut Ui, col: &Colors, title: &str, subtitle: &str) {
-    ui.label(RichText::new(title).size(26.0).strong().color(col.text));
+/// Page intro line under the top bar (the page name itself is shown in the top bar).
+pub fn page_title(ui: &mut Ui, col: &Colors, _title: &str, subtitle: &str) {
     if !subtitle.is_empty() {
         ui.label(RichText::new(subtitle).color(col.muted));
+        ui.add_space(14.0);
     }
-    ui.add_space(4.0);
-    if col.gradient {
-        accent_strip(ui, col, 64.0);
-    }
-    ui.add_space(14.0);
 }
 
 pub fn card<R>(ui: &mut Ui, col: &Colors, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Frame::new()
         .fill(col.surface)
         .stroke(Stroke::new(1.0, col.border))
-        .corner_radius(col.radius.saturating_add(2))
-        .inner_margin(16.0)
+        .corner_radius(col.radius.saturating_add(4))
+        .inner_margin(18.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             add(ui)
@@ -164,8 +160,9 @@ pub fn color_button(ui: &mut Ui, color: &mut Rgb) -> bool {
 /// Editor for one effect parameter. Returns true if the value changed.
 pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut ParamValue) -> bool {
     let mut changed = false;
-    ui.horizontal(|ui| {
-        ui.add_sized([150.0, 20.0], egui::Label::new(RichText::new(&d.label).color(col.text)));
+    ui.label(RichText::new(&d.label).size(13.0).color(col.muted));
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(120.0);
         match (&d.kind, &mut *v) {
             (ParamKind::Float { min, max, .. }, ParamValue::Float(f)) => {
                 changed = ui.add(egui::Slider::new(f, *min..=*max).max_decimals(2)).changed();

@@ -3,8 +3,10 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod app;
+mod kit;
 mod pages;
 mod platform;
+mod preview;
 mod style;
 mod tasks;
 mod widgets;

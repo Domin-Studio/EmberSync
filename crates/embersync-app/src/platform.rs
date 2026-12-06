@@ -110,3 +110,18 @@ pub fn set_start_with_windows(enabled: bool) -> Result<(), String> {
         r.map_err(|e| e.to_string())
     }
 }
+
+/// Colour the native title bar to match the theme (Windows 11; harmless no-op on Windows 10).
+pub fn style_title_bar(caption: eframe::egui::Color32, text: eframe::egui::Color32, border: eframe::egui::Color32, dark: bool) {
+    use windows::Win32::Graphics::Dwm::*;
+    let Ok(h) = (unsafe { FindWindowW(PCWSTR::null(), w!("EmberSync")) }) else { return };
+    let colorref = |c: eframe::egui::Color32| c.r() as u32 | (c.g() as u32) << 8 | (c.b() as u32) << 16;
+    unsafe {
+        let d: i32 = dark as i32;
+        let _ = DwmSetWindowAttribute(h, DWMWA_USE_IMMERSIVE_DARK_MODE, &d as *const _ as _, 4);
+        for (attr, c) in [(DWMWA_CAPTION_COLOR, caption), (DWMWA_TEXT_COLOR, text), (DWMWA_BORDER_COLOR, border)] {
+            let v = colorref(c);
+            let _ = DwmSetWindowAttribute(h, attr, &v as *const _ as _, 4);
+        }
+    }
+}

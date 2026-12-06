@@ -144,9 +144,10 @@ pub fn apply(ctx: &egui::Context, theme: &Theme, assets: Option<&std::path::Path
     let scale = theme.typography.scale;
     let spacing = comp.spacing;
     ctx.all_styles_mut(|s| {
-        s.spacing.item_spacing = egui::vec2(8.0, 6.0) * spacing;
-        s.spacing.button_padding = egui::vec2(10.0, 5.0) * spacing;
-        s.spacing.interact_size.y = 26.0 * spacing;
+        s.spacing.item_spacing = egui::vec2(10.0, 8.0) * spacing;
+        s.spacing.button_padding = egui::vec2(14.0, 7.0) * spacing;
+        s.spacing.interact_size.y = 30.0 * spacing;
+        s.spacing.combo_height = 320.0;
         s.spacing.slider_width = 220.0;
         for (style, size) in [
             (egui::TextStyle::Small, 11.0),
@@ -163,6 +164,32 @@ pub fn apply(ctx: &egui::Context, theme: &Theme, assets: Option<&std::path::Path
 
     let mut fonts = FontDefinitions::default();
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
+    // Native Windows typography: Segoe UI for body text, Semibold/Bold for headings. Loaded from
+    // the system at runtime (not bundled). If missing, the named families fall back to egui's font.
+    let fallback: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+    let mut load = |key: &str, file: &str| -> bool {
+        match std::fs::read(std::path::Path::new(&windir).join("Fonts").join(file)) {
+            Ok(b) => {
+                fonts.font_data.insert(key.into(), Arc::new(FontData::from_owned(b)));
+                true
+            }
+            Err(_) => false,
+        }
+    };
+    let regular = load("segoe", "segoeui.ttf");
+    let semibold = load("segoe-sb", "seguisb.ttf");
+    let bold = load("segoe-b", "segoeuib.ttf");
+    if regular {
+        if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
+            f.insert(0, "segoe".into());
+        }
+    }
+    let family = |first: Option<&str>| -> Vec<String> {
+        first.map(|s| s.to_string()).into_iter().chain(fallback.iter().cloned()).collect()
+    };
+    fonts.families.insert(FontFamily::Name("semibold".into()), family(semibold.then_some("segoe-sb").or(regular.then_some("segoe"))));
+    fonts.families.insert(FontFamily::Name("bold".into()), family(bold.then_some("segoe-b").or(semibold.then_some("segoe-sb"))));
     if let (Some(font), Some(dir)) = (&theme.typography.font, assets) {
         // Theme fonts are size-limited by the package validator; parsing happens in egui's font
         // loader (pure Rust). A font that fails to load falls back to the default.
