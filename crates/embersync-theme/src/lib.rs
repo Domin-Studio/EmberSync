@@ -263,6 +263,8 @@ pub fn builtin() -> Vec<Theme> {
         include_str!("../../../themes/midnight.json"),
         include_str!("../../../themes/minimal.json"),
         include_str!("../../../themes/rgb-neon.json"),
+        include_str!("../../../themes/high-contrast.json"),
+        include_str!("../../../themes/colour-blind.json"),
     ]
     .iter()
     .filter_map(|s| serde_json::from_str(s).ok())
@@ -431,12 +433,27 @@ mod tests {
     #[test]
     fn all_builtins_parse_and_validate() {
         let b = builtin();
-        assert_eq!(b.len(), 6, "a built-in theme failed to parse");
+        assert_eq!(b.len(), 8, "a built-in theme failed to parse");
         for t in &b {
             t.validate("0.1.0").unwrap_or_else(|e| panic!("{}: {e}", t.id));
         }
         assert!(b.iter().any(|t| t.id == DEFAULT_THEME));
         assert!(b.iter().any(|t| t.mode == Mode::Light));
+    }
+
+    #[test]
+    fn official_marketplace_themes_validate() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/official");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let bytes = std::fs::read(e.unwrap().path().join(THEME_FILE)).unwrap();
+            let t = validate_json(&bytes, "0.1.0").unwrap_or_else(|e| panic!("{e}"));
+            assert!(t.id.starts_with("studio.domin."), "{}", t.id);
+            let pkg = export(&t, None).unwrap();
+            validate_package(&pkg, "0.1.0").unwrap();
+            n += 1;
+        }
+        assert!(n >= 8);
     }
 
     #[test]

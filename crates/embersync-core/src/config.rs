@@ -48,7 +48,9 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
 
 fn try_load<T: DeserializeOwned>(path: &Path) -> Option<Result<T, ()>> {
     let bytes = std::fs::read(path).ok()?;
-    Some(serde_json::from_slice(&bytes).map_err(|e| {
+    // Hand-edited files often gain a UTF-8 BOM (Notepad, PowerShell 5); that isn't corruption.
+    let json = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    Some(serde_json::from_slice(json).map_err(|e| {
         tracing::warn!(path = %path.display(), error = %e, "config file is corrupt");
     }))
 }
@@ -274,6 +276,16 @@ mod tests {
         assert_eq!(outcome, LoadOutcome::RestoredFromBackup);
         assert_eq!(loaded.active_profile, "music");
         assert!(sibling(&path, ".corrupt-0").exists());
+    }
+
+    #[test]
+    fn utf8_bom_is_not_corruption() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.json");
+        std::fs::write(&path, b"\xEF\xBB\xBF{\"active_profile\":\"music\"}").unwrap();
+        let (loaded, _): (ServiceConfig, _) = load_json(&path);
+        assert_eq!(loaded.active_profile, "music");
+        assert!(!sibling(&path, ".corrupt-0").exists());
     }
 
     #[test]

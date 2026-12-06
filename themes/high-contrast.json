@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "high-contrast",
+  "name": "High Contrast",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Maximum readability: pure black, white text, thick outlines and bold yellow highlights.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#000000", "surface": "#0a0a0a", "surface_alt": "#1a1a1a", "sidebar": "#000000",
+    "text": "#ffffff", "text_muted": "#d6d6d6",
+    "accent": "#ffd400", "accent_2": "#4dc3ff", "accent_3": "#ffffff",
+    "border": "#ffffff", "button": "#ffd400", "button_text": "#000000",
+    "success": "#4dc3ff", "warning": "#ffd400", "danger": "#ff7a7a"
+  },
+  "typography": { "scale": 1.1, "monospace_values": false },
+  "components": { "corner_radius": 4, "border_width": 2.0, "spacing": 1.1, "accent_gradient": false, "shadows": false },
+  "background": { "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

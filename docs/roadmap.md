@@ -16,8 +16,8 @@ start it and everything is just there.
 | Verified hardware | ASUS Aura USB (onboard + ARGB), Razer Cynosa Lite, SteelSeries Aerox 5 (cable + 2.4 GHz), Arctis Pro Wireless (status/battery), HyperX QuadCast S, **Crucial Ballistix RGB RAM ×4** |
 | Peripheral settings | DPI stages, polling rate, timers, battery, hardware brightness, sidetone/auto-off (partly verified) |
 | RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start |
-| Plugins | Sandboxed WASM effects, SDK, `ember-dev`, 3 examples, permission review, atomic install/update |
-| Themes | 6 built-ins, live theme editor, contrast validation, 15 s safety revert |
+| Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, 3 examples + **14 official effects** ready to publish, permission review, atomic install/update |
+| Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), 8 official marketplace themes ready to publish, live editor, contrast validation, 15 s safety revert |
 | Marketplace | GitHub-only, live catalogue repo (`EmberSync-Marketplace`), verified downloads — **empty so far** |
 | UI | Polished dashboard, effect gallery with live previews, device pages, top bar; some pages still in the older style |
 | Quality | 115+ automated tests, CI green (fmt, clippy `-D warnings`, tests, release build, WASM plugins) |
@@ -36,7 +36,7 @@ start it and everything is just there.
 | 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
 | 6 | **Finish the UI restyle** — Layout, Profiles, Settings, Integrations onto the new kit (cards, toggles, segmented tabs) | Consistent, premium feel everywhere | M |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 8 | **Publish the 3 example plugins** as GitHub releases and list them in the marketplace — 🟡 needs owner (releases) | An empty marketplace looks dead | S |
+| 8 | **Publish the 14 official plugins and 8 themes** as GitHub releases and list them in the marketplace (all packaged and validated) — 🟡 needs owner (releases) | An empty marketplace looks dead | S |
 | 9 | **Merge PR #1 to `main`** — 🟡 needs owner | `cargo install --git …` and `ember-dev new` use `main` | — |
 
 ## 3. Next — the following few weeks
@@ -83,7 +83,7 @@ Priority = protocol is documented × we can test it.
 | Area | Today | Better |
 |---|---|---|
 | **Testing on hardware** | Manual: the developer asks what the lights look like | A repeatable hardware test script (`embersync-ctl selftest`) that walks through each device with clear red/blue/white prompts |
-| **Accessibility** | Some status is shown by colour alone | Always pair colour with an icon/text; add a high-contrast and a colour-blind-friendly theme; full keyboard navigation |
+| **Accessibility** | High Contrast and Colour-Blind Friendly themes are built in; some status is still shown by colour alone | Always pair colour with an icon/text; full keyboard navigation |
 | **UI tests** | None automated | Snapshot tests of each page with demo devices in CI |
 | **Device verification records** | Spread over the compatibility page and commits | A per-device test log (date, firmware, what was checked) |
 | **Performance tracking** | Numbers measured by hand | A CI benchmark job that fails if render time or memory regress |

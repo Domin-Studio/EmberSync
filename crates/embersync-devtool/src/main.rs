@@ -3,7 +3,7 @@
 //! ```text
 //! ember-dev new <dir> [--id io.github.you.fx] [--name "My FX"]   create a plugin project
 //! ember-dev build [dir]                                           cargo build --release --target wasm32-unknown-unknown
-//! ember-dev pack [dir] [-o out.emberplugin]                       hash files, write the package, validate it
+//! ember-dev pack [dir] [-o out]                                   plugin → .emberplugin, theme folder → .embertheme
 //! ember-dev validate <file.emberplugin | dir | theme.json | file.embertheme>
 //! ember-dev install-dev [dir]                                     copy into %APPDATA%\EmberSync\plugins\dev\<id>
 //! ```
@@ -161,8 +161,32 @@ fn cmd_build(args: &[String]) {
     );
 }
 
+/// Package a theme folder (`ember-theme.json` + any font/background/preview it references).
+fn pack_theme(dir: &Path, args: &[String]) {
+    let v = embersync_core::APP_VERSION;
+    let json = std::fs::read(dir.join(embersync_theme::THEME_FILE)).unwrap_or_else(|e| die(e));
+    let theme = embersync_theme::Theme::parse(&json).unwrap_or_else(|e| die(e));
+    let bytes = embersync_theme::export(&theme, Some(dir)).unwrap_or_else(|e| die(e));
+    let (t, _) = embersync_theme::validate_package(&bytes, v)
+        .unwrap_or_else(|e| die(format!("theme does not validate: {e}")));
+    let out = arg_value(args, "-o")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| dir.join(format!("{}-{}.embertheme", t.id, t.version)));
+    std::fs::write(&out, &bytes).unwrap_or_else(|e| die(e));
+    println!(
+        "{}  ({} bytes)\nsha256 {}",
+        out.display(),
+        bytes.len(),
+        package::sha256_hex(&bytes)
+    );
+    println!("Upload it as a GitHub Release asset; use this sha256 in the catalogue entry.");
+}
+
 fn cmd_pack(args: &[String]) {
     let dir = PathBuf::from(positional(args, 1).unwrap_or_else(|| ".".into()));
+    if dir.join(embersync_theme::THEME_FILE).is_file() {
+        return pack_theme(&dir, args);
+    }
     let m = read_manifest(&dir);
     let files = collect_files(&dir, &m);
     let bytes = build_package(m.clone(), &files).unwrap_or_else(|e| die(e));
@@ -253,7 +277,7 @@ fn main() {
             );
             println!("  new <dir> [--id ID] [--name NAME]   create a plugin project");
             println!("  build [dir]                         compile to WebAssembly and check the ABI");
-            println!("  pack [dir] [-o file]                create a validated .emberplugin");
+            println!("  pack [dir] [-o file]                create a validated .emberplugin or .embertheme");
             println!("  validate <path>                     check a package, folder or theme");
             println!("  install-dev [dir]                   install into the developer plugins folder");
         }

@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "studio.domin.sunset-ember",
+  "name": "Sunset Ember",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Warm charcoal with glowing orange, coral and gold — like the last light of the day.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#140b0b", "surface": "#1e1212", "surface_alt": "#2a1818", "sidebar": "#100808",
+    "text": "#f6ece8", "text_muted": "#b89e96",
+    "accent": "#ff7a2f", "accent_2": "#ff3d6e", "accent_3": "#ffc247",
+    "border": "#3a2422", "button": "#ff7a2f", "button_text": "#140b0b",
+    "success": "#5ed39a", "warning": "#ffc247", "danger": "#ff4d4d"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 10, "border_width": 1.0, "spacing": 1.0, "accent_gradient": true, "shadows": true },
+  "background": { "gradient": ["#140b0b", "#1f0e0c"], "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

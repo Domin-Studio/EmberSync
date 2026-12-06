@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "studio.domin.forest-night",
+  "name": "Forest Night",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Dark pine greens with fresh leaf and moss accents.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#0b120d", "surface": "#121c15", "surface_alt": "#18261c", "sidebar": "#08100a",
+    "text": "#e8f2ea", "text_muted": "#94ad9a",
+    "accent": "#6ee07a", "accent_2": "#c3e86a", "accent_3": "#3fb8a0",
+    "border": "#24382a", "button": "#6ee07a", "button_text": "#0b120d",
+    "success": "#6ee07a", "warning": "#f2c14e", "danger": "#ff6b5e"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 8, "border_width": 1.0, "spacing": 1.0, "accent_gradient": true, "shadows": true },
+  "background": { "gradient": ["#0b120d", "#0e1a12"], "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}
