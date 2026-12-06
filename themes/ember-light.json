@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ember-light",
+  "name": "Ember Light",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "A bright, high-contrast variant for daytime use.",
+  "min_embersync": "0.1.0",
+  "mode": "light",
+  "palette": {
+    "background": "#f6f5fa", "surface": "#ffffff", "surface_alt": "#eeecf5", "sidebar": "#eceaf4",
+    "text": "#16141f", "text_muted": "#5e5a73",
+    "accent": "#0091a8", "accent_2": "#6b3fe0", "accent_3": "#d41c85",
+    "border": "#d9d6e6", "button": "#e6e3f0", "button_text": "#16141f",
+    "success": "#12865a", "warning": "#b86e00", "danger": "#c8243f"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 8, "border_width": 1.0, "spacing": 1.0, "accent_gradient": true, "shadows": true },
+  "background": { "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

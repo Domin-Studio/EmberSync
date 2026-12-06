@@ -49,32 +49,33 @@ const fn usb(
 
 use DeviceKind as K;
 use Protocol as P;
-#[allow(unused_imports)]
 use SupportLevel::{Experimental as Exp, Verified as Ver};
 
 pub const ASUS: u16 = 0x0B05;
 pub const RAZER: u16 = 0x1532;
 pub const STEELSERIES: u16 = 0x1038;
 
+// Verified = physically tested by the maintainers on 2026-12-06 (see docs/hardware/compatibility.md
+// for the per-feature breakdown). Everything else is implemented from protocol research only.
 pub static KNOWN_USB: &[KnownUsb] = &[
     // ASUS Aura USB mainboard controllers (protocol: OpenRGB AsusAuraUSBController research).
-    usb(ASUS, 0x1939, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Exp),
+    usb(ASUS, 0x1939, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Ver),
     usb(ASUS, 0x18F3, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Exp),
     usb(ASUS, 0x19AF, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Exp),
     usb(ASUS, 0x1AA6, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Exp),
     usb(ASUS, 0x1BED, "ASUS", "Aura LED Controller (mainboard)", K::Motherboard, P::AuraUsbMainboard, None, Some(0xFF72), Exp),
     // Razer (protocol: openrazer / OpenRGB research).
     usb(RAZER, 0x023F, "Razer", "Cynosa Lite", K::Keyboard,
-        P::RazerExtended { transaction_id: 0x3F, led_id: 0x05, rows: 1, cols: 1 }, Some(2), Some(0x0001), Exp),
+        P::RazerExtended { transaction_id: 0x3F, led_id: 0x05, rows: 1, cols: 1 }, Some(2), Some(0x0001), Ver),
     // SteelSeries Aerox 5 Wireless (protocol: rivalcfg research). Wired = cable, wireless = dongle.
-    usb(STEELSERIES, 0x1854, "SteelSeries", "Aerox 5 Wireless", K::Mouse, P::SteelSeriesAerox5 { wireless: false }, Some(3), None, Exp),
+    usb(STEELSERIES, 0x1854, "SteelSeries", "Aerox 5 Wireless", K::Mouse, P::SteelSeriesAerox5 { wireless: false }, Some(3), None, Ver),
     usb(STEELSERIES, 0x185E, "SteelSeries", "Aerox 5 Wireless Destiny 2 Edition", K::Mouse, P::SteelSeriesAerox5 { wireless: false }, Some(3), None, Exp),
     usb(STEELSERIES, 0x1862, "SteelSeries", "Aerox 5 Wireless Diablo IV Edition", K::Mouse, P::SteelSeriesAerox5 { wireless: false }, Some(3), None, Exp),
     usb(STEELSERIES, 0x1852, "SteelSeries", "Aerox 5 Wireless (2.4 GHz)", K::Mouse, P::SteelSeriesAerox5 { wireless: true }, Some(3), None, Exp),
     usb(STEELSERIES, 0x185C, "SteelSeries", "Aerox 5 Wireless Destiny 2 (2.4 GHz)", K::Mouse, P::SteelSeriesAerox5 { wireless: true }, Some(3), None, Exp),
     usb(STEELSERIES, 0x1860, "SteelSeries", "Aerox 5 Wireless Diablo IV (2.4 GHz)", K::Mouse, P::SteelSeriesAerox5 { wireless: true }, Some(3), None, Exp),
     // SteelSeries Arctis Pro Wireless (protocol: HeadsetControl research).
-    usb(STEELSERIES, 0x1290, "SteelSeries", "Arctis Pro Wireless", K::Headset, P::ArctisProWireless, Some(0), Some(0xFF00), Exp),
+    usb(STEELSERIES, 0x1290, "SteelSeries", "Arctis Pro Wireless", K::Headset, P::ArctisProWireless, Some(0), Some(0xFF00), Ver),
 ];
 
 pub fn lookup(vid: u16, pid: u16) -> Option<&'static KnownUsb> {

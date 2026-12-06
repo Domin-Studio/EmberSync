@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "cyberpunk",
+  "name": "Cyberpunk",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Hard edges, warning-sign yellow and neon cyan.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#0a0a0f", "surface": "#12121c", "surface_alt": "#1a1a28", "sidebar": "#08080c",
+    "text": "#f2f2f2", "text_muted": "#a0a0b8",
+    "accent": "#fcee0a", "accent_2": "#00f0ff", "accent_3": "#ff003c",
+    "border": "#2e2e44", "button": "#fcee0a", "button_text": "#0a0a0f",
+    "success": "#00ff9c", "warning": "#fcee0a", "danger": "#ff003c"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 0, "border_width": 1.5, "spacing": 1.0, "accent_gradient": true, "shadows": false },
+  "background": { "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

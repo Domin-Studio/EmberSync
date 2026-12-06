@@ -26,7 +26,7 @@ pub fn pipe_name() -> String {
         .filter(|c| c.is_ascii_alphanumeric())
         .take(32)
         .collect();
-    format!(r"\.\pipe\EmberSync.{user}")
+    format!(r"\\.\pipe\EmberSync.{user}")
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -214,6 +214,42 @@ mod tests {
 
     #[test]
     fn pipe_name_is_local_and_sanitised() {
-        assert!(pipe_name().starts_with(r"\.\pipe\EmberSync."));
+        let name = pipe_name();
+        assert!(name.starts_with(r"\\.\pipe\EmberSync."), "{name}");
+        assert!(name.starts_with("\\\\.\\pipe\\"), "must be a local pipe path: {name}");
+    }
+}
+
+/// Blocking client for the service pipe (used by the UI and `embersync-ctl`).
+pub struct Client {
+    pipe: std::fs::File,
+}
+
+impl Client {
+    /// Connect, retrying briefly while the pipe is busy or the service is starting.
+    pub fn connect(timeout: std::time::Duration) -> std::io::Result<Self> {
+        let start = std::time::Instant::now();
+        loop {
+            match std::fs::OpenOptions::new().read(true).write(true).open(pipe_name()) {
+                Ok(pipe) => {
+                    let mut c = Self { pipe };
+                    match c.call(&Request::Hello { client: "embersync".into(), protocol: PROTOCOL_VERSION }) {
+                        Ok(Response::Hello { protocol, .. }) if protocol == PROTOCOL_VERSION => return Ok(c),
+                        Ok(_) => return Err(std::io::Error::other("service speaks a different protocol version")),
+                        Err(e) => return Err(std::io::Error::other(e.to_string())),
+                    }
+                }
+                Err(e) if start.elapsed() < timeout => {
+                    let _ = e;
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    pub fn call(&mut self, req: &Request) -> Result<Response, FrameError> {
+        write_frame(&mut self.pipe, req)?;
+        read_frame(&mut self.pipe)
     }
 }

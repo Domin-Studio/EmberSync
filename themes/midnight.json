@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "midnight",
+  "name": "Midnight",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Calm deep blues for late-night sessions.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#070b14", "surface": "#0e1524", "surface_alt": "#152036", "sidebar": "#0a101c",
+    "text": "#e3e9f5", "text_muted": "#8c9ab5",
+    "accent": "#5aa9ff", "accent_2": "#7c6cff", "accent_3": "#46e0c3",
+    "border": "#22304a", "button": "#1a2740", "button_text": "#e3e9f5",
+    "success": "#46e0c3", "warning": "#ffc861", "danger": "#ff6b81"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 10, "border_width": 1.0, "spacing": 1.05, "accent_gradient": false, "shadows": true },
+  "background": { "gradient": ["#070b14", "#0b1222"], "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

@@ -87,11 +87,13 @@ fn static_effect_renders_once_then_sleeps() {
     e.rebuild();
     let now = Instant::now();
     let next = e.tick(now);
+    e.flush_io();
     assert_eq!(p.writes.load(Ordering::Relaxed), 1);
     assert_eq!(next, None, "static content must not schedule wake-ups");
     for i in 1..50 {
         assert_eq!(e.tick(now + Duration::from_millis(i * 40)), None);
     }
+    e.flush_io();
     assert_eq!(p.writes.load(Ordering::Relaxed), 1, "identical frames must not be resent");
     assert_eq!(p.last.lock().unwrap()[0], Rgb::new(10, 20, 30));
 }
@@ -107,11 +109,13 @@ fn animated_effect_schedules_frames_at_fps() {
     e.rebuild();
     let t0 = Instant::now();
     let next = e.tick(t0).expect("animated effect needs a wake-up");
+    e.flush_io();
     assert!(next <= Duration::from_millis(40), "{next:?}");
     let mut t = t0;
     for _ in 0..20 {
         t += Duration::from_millis(40);
         e.tick(t);
+        e.flush_io();
     }
     assert!(p.writes.load(Ordering::Relaxed) >= 20);
 }
@@ -131,9 +135,11 @@ fn brightness_scales_output() {
     e.add_driver(test_dev("d1", 2, &p));
     e.rebuild();
     e.tick(Instant::now());
+    e.flush_io();
     assert_eq!(p.last.lock().unwrap()[0], Rgb::new(100, 50, 25));
     e.handle(Request::SetBrightness { brightness: 0 });
     e.tick(Instant::now());
+    e.flush_io();
     assert_eq!(p.last.lock().unwrap()[0], Rgb::BLACK);
 }
 
@@ -149,6 +155,7 @@ fn zone_override_applies_only_to_that_zone() {
     e.add_driver(test_dev("d1", 4, &p));
     e.rebuild();
     e.tick(Instant::now());
+    e.flush_io();
     let last = p.last.lock().unwrap().clone();
     assert_eq!(last, vec![Rgb::new(255, 0, 0), Rgb::new(255, 0, 0), Rgb::new(0, 0, 255), Rgb::new(0, 0, 255)]);
 }
@@ -171,6 +178,7 @@ fn spatial_effect_is_synchronised_across_devices() {
         });
     }
     e.tick(Instant::now());
+    e.flush_io();
     // Zones stack vertically within a device but share X positions.
     assert_eq!(*p1.last.lock().unwrap(), *p2.last.lock().unwrap());
     let a = p1.last.lock().unwrap().clone();
@@ -188,10 +196,12 @@ fn disconnected_device_is_removed_others_keep_working() {
     e.rebuild();
     let mut t = Instant::now();
     e.tick(t);
+    e.flush_io();
     bad.unplugged.store(true, Ordering::Relaxed);
     for _ in 0..5 {
         t += Duration::from_millis(40);
         e.tick(t);
+        e.flush_io();
     }
     let st = e.state();
     assert_eq!(st.devices.len(), 1);
@@ -199,6 +209,7 @@ fn disconnected_device_is_removed_others_keep_working() {
     let before = good.writes.load(Ordering::Relaxed);
     t += Duration::from_millis(40);
     e.tick(t);
+    e.flush_io();
     assert!(good.writes.load(Ordering::Relaxed) > before);
 }
 
@@ -222,9 +233,11 @@ fn keepalive_resends_unchanged_frames() {
     e.rebuild();
     let t0 = Instant::now();
     let next = e.tick(t0).expect("keepalive needs wake-up");
+    e.flush_io();
     assert!(next <= Duration::from_secs(1));
     assert_eq!(p.writes.load(Ordering::Relaxed), 1);
     e.tick(t0 + Duration::from_millis(1100));
+    e.flush_io();
     assert_eq!(p.writes.load(Ordering::Relaxed), 2);
 }
 
@@ -266,6 +279,7 @@ fn missing_plugin_effect_falls_back_with_warning() {
     e.add_driver(test_dev("d", 2, &p));
     e.rebuild();
     e.tick(Instant::now());
+    e.flush_io();
     assert!(e.state().warnings.iter().any(|w| w.contains("plugin:gone/fx")));
     assert_eq!(p.writes.load(Ordering::Relaxed), 1);
 }
@@ -277,6 +291,7 @@ fn disabled_device_receives_nothing() {
     e.add_driver(test_dev("d", 2, &p));
     e.handle(Request::SetDeviceEnabled { device: DeviceId("d".into()), enabled: false });
     e.tick(Instant::now());
+    e.flush_io();
     assert_eq!(p.writes.load(Ordering::Relaxed), 0);
 }
 
@@ -303,6 +318,7 @@ fn every_request_is_handled_without_panicking() {
     for r in reqs {
         let _ = e.handle(r);
         e.tick(Instant::now());
+        e.flush_io();
     }
     let st = e.state();
     assert_eq!(st.devices.iter().find(|d| d.info.id == dev).unwrap().display_name, "Desk strip");

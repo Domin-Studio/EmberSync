@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ember-dark",
+  "name": "Ember Dark",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "The default EmberSync look: deep violet-black with electric cyan, purple and magenta.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#0b0a12", "surface": "#14121f", "surface_alt": "#1c1a2b", "sidebar": "#0f0d18",
+    "text": "#eceaf6", "text_muted": "#9c98b3",
+    "accent": "#00e5ff", "accent_2": "#8b5cff", "accent_3": "#ff2da6",
+    "border": "#2a2740", "button": "#24213a", "button_text": "#eceaf6",
+    "success": "#3ddc97", "warning": "#ffb547", "danger": "#ff4d6d"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 8, "border_width": 1.0, "spacing": 1.0, "accent_gradient": true, "shadows": true },
+  "background": { "gradient": ["#0b0a12", "#120e1f"], "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

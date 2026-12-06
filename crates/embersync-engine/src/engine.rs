@@ -8,6 +8,7 @@
 //!   declares a keep-alive interval.
 //! - One failing device is paused/removed without affecting the others.
 
+use crate::devices::DeviceHandle;
 use crate::effects::{BuiltinFactory, Effect, EffectFactory, RenderCtx};
 use crate::inputs::{InputFrame, InputManager};
 use crate::plugins::PluginHost;
@@ -27,21 +28,23 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 const STATUS_INTERVAL: Duration = Duration::from_secs(300);
-const ERROR_BACKOFF: Duration = Duration::from_secs(10);
 const IDENTIFY_FOR: Duration = Duration::from_millis(2500);
+/// Windows sleeps round up to the next ~15.6 ms timer tick. Waking slightly early and treating a
+/// frame as due within this slack keeps the real frame rate at the target without raising the
+/// system timer resolution (which would cost battery/CPU system-wide).
+const FRAME_SLACK: Duration = Duration::from_millis(8);
 
 struct Slot {
-    driver: Box<dyn Driver>,
+    /// The driver runs on its own I/O worker; see [`crate::devices`].
+    driver: DeviceHandle,
     range: Range<usize>,
     last_sent: Vec<Rgb>,
     last_write: Option<Instant>,
     values: BTreeMap<String, SettingValue>,
+    /// Last settings/status error (frame errors are tracked by the worker).
     last_error: Option<String>,
-    errors_in_row: u32,
-    paused_until: Option<Instant>,
     next_status: Instant,
     identify_until: Option<Instant>,
-    gone: bool,
 }
 
 struct Layer {
@@ -179,17 +182,14 @@ impl Engine {
             self.cfg_dirty = true;
         }
         let mut slot = Slot {
-            driver,
+            driver: DeviceHandle::spawn(driver),
             range: 0..0,
             last_sent: Vec::new(),
             last_write: None,
             values: BTreeMap::new(),
             last_error: None,
-            errors_in_row: 0,
-            paused_until: None,
             next_status: Instant::now(),
             identify_until: None,
-            gone: false,
         };
         // Apply only settings the user explicitly chose in the active profile.
         if let Some(settings) = self.cfg.active_profile().device_settings.get(&info.id).cloned() {
@@ -323,7 +323,8 @@ impl Engine {
         let frame_interval = Duration::from_secs_f32(1.0 / self.cfg.render.max_fps.max(1) as f32);
         let identifying = self.slots.iter().any(|s| s.identify_until.is_some());
         let periodic = (self.animated || identifying) && !self.locked;
-        let due = self.needs_render || (periodic && self.last_frame.is_none_or(|l| now.duration_since(l) >= frame_interval));
+        let due = self.needs_render
+            || (periodic && self.last_frame.is_none_or(|l| now.duration_since(l) + FRAME_SLACK >= frame_interval));
         if due {
             if self.positions.is_empty() {
                 self.needs_render = false;
@@ -338,7 +339,7 @@ impl Engine {
         let mut consider = |d: Duration| next = Some(next.map_or(d, |n: Duration| n.min(d)));
         if periodic && !self.positions.is_empty() {
             let since = self.last_frame.map_or(Duration::ZERO, |l| now.duration_since(l));
-            consider(frame_interval.saturating_sub(since));
+            consider(frame_interval.saturating_sub(since).saturating_sub(FRAME_SLACK));
         }
         for s in &self.slots {
             if let (Some(k), Some(w)) = (s.driver.keepalive(), s.last_write) {
@@ -347,11 +348,25 @@ impl Engine {
             if s.driver.info().capabilities.battery {
                 consider(s.next_status.saturating_duration_since(now));
             }
-            if let Some(p) = s.paused_until {
-                consider(p.saturating_duration_since(now));
-            }
         }
         next
+    }
+
+    /// Drop devices whose worker reported a disconnect.
+    fn reap_gone(&mut self) {
+        let before = self.slots.len();
+        self.slots.retain(|s| !s.driver.is_gone());
+        if self.slots.len() != before {
+            self.rebuild();
+        }
+    }
+
+    /// Block until every device worker has written its pending frame (tests/benchmarks).
+    pub fn flush_io(&mut self) {
+        for s in &self.slots {
+            s.driver.wait_idle(Duration::from_secs(2));
+        }
+        self.reap_gone();
     }
 
     fn render_and_send(&mut self, now: Instant) {
@@ -379,7 +394,7 @@ impl Engine {
             let b = (brightness as u32 * 255 / 100) as u8;
             self.frame.iter_mut().for_each(|c| *c = c.scale_u8(b));
         }
-        let mut removed = false;
+        self.reap_gone();
         for s in &mut self.slots {
             if s.range.is_empty() {
                 continue;
@@ -396,16 +411,7 @@ impl Engine {
                 self.meter.dedup += 1;
                 continue;
             }
-            if s.paused_until.is_some_and(|p| p > now) {
-                continue;
-            }
-            s.paused_until = None;
             send(s, slice, now, &mut self.meter);
-            removed |= s.gone;
-        }
-        if removed {
-            self.slots.retain(|s| !s.gone);
-            self.rebuild();
         }
         self.meter.frames += 1;
         self.meter.busy += t0.elapsed();
@@ -424,21 +430,13 @@ impl Engine {
     }
 
     fn keepalives(&mut self, now: Instant) {
-        let mut removed = false;
         for s in &mut self.slots {
             let (Some(k), Some(w)) = (s.driver.keepalive(), s.last_write) else { continue };
             if now.duration_since(w) >= k && !s.last_sent.is_empty() {
-                let colors = std::mem::take(&mut s.last_sent);
-                send(s, &colors, now, &mut self.meter);
-                if s.last_sent.is_empty() {
-                    s.last_sent = colors;
-                }
-                removed |= s.gone;
+                s.driver.submit(&s.last_sent);
+                s.last_write = Some(now);
+                self.meter.writes += 1;
             }
-        }
-        if removed {
-            self.slots.retain(|s| !s.gone);
-            self.rebuild();
         }
     }
 
@@ -520,11 +518,11 @@ impl Engine {
         }
     }
 
+    /// Stop inputs and device workers (each worker flushes its last frame, then calls the driver's
+    /// `shutdown`).
     pub fn shutdown(&mut self) {
         self.inputs.set_demand(&HashSet::new());
-        for s in &mut self.slots {
-            s.driver.shutdown();
-        }
+        self.slots.clear();
     }
 
     pub fn state(&self) -> ServiceState {
@@ -540,7 +538,7 @@ impl Engine {
                     DeviceEntry {
                         display_name: self.cfg.device_names.get(&info.id).cloned().unwrap_or_else(|| info.name.clone()),
                         enabled: !self.cfg.disabled_devices.contains(&info.id),
-                        connected: !s.gone,
+                        connected: !s.driver.is_gone(),
                         placement: self
                             .cfg
                             .layout
@@ -549,7 +547,7 @@ impl Engine {
                             .copied()
                             .unwrap_or(Placement { x: 0.05, y: 0.05, w: 0.9, h: 0.1, rotation: 0 }),
                         values: s.values.clone(),
-                        last_error: s.last_error.clone(),
+                        last_error: s.driver.last_error().or_else(|| s.last_error.clone()),
                         info,
                     }
                 })
@@ -818,7 +816,7 @@ impl Engine {
         for d in &st.devices {
             let _ = writeln!(
                 r,
-                "- {} [{}] driver={} support={:?} fw={:?} leds={} enabled={} error={:?}",
+                "- {} [{}] driver={} support={:?} fw={:?} leds={} enabled={} write={}us error={:?}",
                 d.display_name,
                 d.info.id,
                 d.info.driver,
@@ -826,6 +824,7 @@ impl Engine {
                 d.info.firmware,
                 d.info.led_count(),
                 d.enabled,
+                self.slots.iter().find(|s| s.driver.info().id == d.info.id).map_or(0, |s| s.driver.write_us()),
                 d.last_error
             );
         }
@@ -841,30 +840,14 @@ impl Engine {
     }
 }
 
+/// Hand a frame to the device's worker (non-blocking). Write errors, pauses and disconnects are
+/// handled by the worker and observed via `reap_gone` / `last_error`.
 fn send(s: &mut Slot, colors: &[Rgb], now: Instant, meter: &mut Meter) {
-    match s.driver.set_colors(colors) {
-        Ok(()) => {
-            s.last_sent.clear();
-            s.last_sent.extend_from_slice(colors);
-            s.last_write = Some(now);
-            s.errors_in_row = 0;
-            s.last_error = None;
-            meter.writes += 1;
-        }
-        Err(e) => {
-            s.errors_in_row += 1;
-            s.last_error = Some(e.to_string());
-            if e.is_disconnect() {
-                tracing::info!(device = %s.driver.info().name, "device disconnected");
-                s.gone = true;
-            } else if s.errors_in_row >= 5 {
-                tracing::warn!(device = %s.driver.info().name, error = %e, "pausing device after repeated errors");
-                s.paused_until = Some(now + ERROR_BACKOFF);
-                s.errors_in_row = 0;
-                s.last_sent.clear();
-            }
-        }
-    }
+    s.driver.submit(colors);
+    s.last_sent.clear();
+    s.last_sent.extend_from_slice(colors);
+    s.last_write = Some(now);
+    meter.writes += 1;
 }
 
 fn apply_settings(slot: &mut Slot, settings: &BTreeMap<String, SettingValue>) {

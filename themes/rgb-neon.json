@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "rgb-neon",
+  "name": "RGB Neon",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Maximum glow: acid green, cyan and hot pink on near-black.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#050208", "surface": "#0e0716", "surface_alt": "#160c22", "sidebar": "#0a0410",
+    "text": "#ffffff", "text_muted": "#b9a8d0",
+    "accent": "#00ffa3", "accent_2": "#00c2ff", "accent_3": "#ff00e5",
+    "border": "#3b1e5c", "button": "#24123a", "button_text": "#ffffff",
+    "success": "#00ffa3", "warning": "#ffd000", "danger": "#ff2e63"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 12, "border_width": 1.5, "spacing": 1.0, "accent_gradient": true, "shadows": true },
+  "background": { "gradient": ["#05020a", "#140520"], "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

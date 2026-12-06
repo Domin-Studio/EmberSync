@@ -1,0 +1,35 @@
+[package]
+name = "embersync-plugin"
+description = "EmberSync plugin system: manifest/package validation, installation and the sandboxed WASM host"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+default = ["runtime"]
+# The WASM host (used by the service). The UI only needs validation/installation.
+runtime = ["dep:embersync-engine"]
+
+[dependencies]
+embersync-core.workspace = true
+embersync-engine = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+semver.workspace = true
+sha2.workspace = true
+# Interpreter only (no JIT); "wat" deliberately off so packages cannot ship text-format modules.
+wasmi = { version = "2.0", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+wat = "1"
+
+[lints]
+workspace = true

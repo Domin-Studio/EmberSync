@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "minimal",
+  "name": "Minimal",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Neutral greys, no gradients, no shadows — nothing but the controls.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#111111", "surface": "#181818", "surface_alt": "#202020", "sidebar": "#141414",
+    "text": "#ededed", "text_muted": "#9a9a9a",
+    "accent": "#ededed", "accent_2": "#bdbdbd", "accent_3": "#8a8a8a",
+    "border": "#2a2a2a", "button": "#262626", "button_text": "#ededed",
+    "success": "#7bd88f", "warning": "#e5c07b", "danger": "#e06c75"
+  },
+  "typography": { "scale": 1.0, "monospace_values": false },
+  "components": { "corner_radius": 4, "border_width": 1.0, "spacing": 0.95, "accent_gradient": false, "shadows": false },
+  "background": { "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}

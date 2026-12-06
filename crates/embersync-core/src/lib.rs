@@ -10,6 +10,7 @@
 //! - [`config`]: crash-safe persistence (atomic writes + backups + validation).
 //! - [`ipc`]: the service <-> UI protocol.
 
+pub mod brand;
 pub mod color;
 pub mod config;
 pub mod device;
