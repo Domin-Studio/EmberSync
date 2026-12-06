@@ -586,6 +586,17 @@ name = "embersync-ctl"
 version = "0.1.0"
 dependencies = [
  "embersync-core",
+ "embersync-plugin",
+ "serde_json",
+]
+
+[[package]]
+name = "embersync-devtool"
+version = "0.1.0"
+dependencies = [
+ "embersync-core",
+ "embersync-plugin",
+ "embersync-theme",
  "serde_json",
 ]
 
@@ -643,6 +654,10 @@ dependencies = [
  "wat",
  "zip",
 ]
+
+[[package]]
+name = "embersync-plugin-sdk"
+version = "0.1.0"
 
 [[package]]
 name = "embersync-service"

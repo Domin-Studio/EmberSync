@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "io.github.yourname.my-effect",
+  "name": "My Effect",
+  "description": "Describe what your effect does.",
+  "author": "Your Name",
+  "version": "0.1.0",
+  "min_embersync": "0.1.0",
+  "type": "effect",
+  "permissions": ["effects.register"],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/yourname/my-effect",
+  "license": "MIT",
+  "effects": [
+    {
+      "id": "my-effect",
+      "name": "My Effect",
+      "description": "A colour wave",
+      "category": "Community",
+      "params": [
+        { "key": "color", "label": "Colour", "kind": { "type": "color" }, "default": { "type": "color", "value": "#00e5ff" } },
+        { "key": "speed", "label": "Speed", "kind": { "type": "float", "min": 0.0, "max": 5.0, "step": 0.1 }, "default": { "type": "float", "value": 1.5 } }
+      ]
+    }
+  ]
+}

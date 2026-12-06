@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "studio.domin.cpu-heat",
+  "name": "CPU Heat",
+  "description": "A load meter across your layout: colour and fill follow CPU usage. Example of the sensors.read permission.",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "min_embersync": "0.1.0",
+  "type": "effect",
+  "permissions": ["effects.register", "sensors.read"],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/Domin-Studio/EmberSync",
+  "license": "MIT OR Apache-2.0",
+  "effects": [
+    {
+      "id": "cpu-heat",
+      "name": "CPU Heat",
+      "description": "CPU load meter",
+      "category": "System",
+      "params": [
+        { "key": "cool", "label": "Idle colour", "kind": { "type": "color" }, "default": { "type": "color", "value": "#00e5ff" } },
+        { "key": "hot", "label": "Busy colour", "kind": { "type": "color" }, "default": { "type": "color", "value": "#ff2d55" } }
+      ]
+    }
+  ]
+}

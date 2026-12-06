@@ -130,6 +130,28 @@ fn main() {
         "rescan" => {
             call(&mut c, Request::Rescan);
         }
+        "plugins" => {
+            for p in state(&mut c).plugins {
+                println!("{} {}  enabled={} loaded={} granted={:?} error={:?}", p.id, p.version, p.enabled, p.loaded, p.granted_permissions, p.error);
+            }
+        }
+        "plugin-install" => {
+            let bytes = std::fs::read(arg(1)).unwrap_or_else(|e| die(e));
+            let v = embersync_plugin::package::validate_plugin_package(&bytes, embersync_core::APP_VERSION).unwrap_or_else(|e| die(e));
+            let src = embersync_plugin::install::InstallSource::Sideload { file_name: arg(1) };
+            embersync_plugin::install::install(&embersync_core::paths::plugins_dir(), &v, src, embersync_core::APP_VERSION).unwrap_or_else(|e| die(e));
+            call(&mut c, Request::ReloadPlugins);
+            println!("installed {} {} (new plugins start disabled; updates keep their settings)", v.manifest.id, v.manifest.version);
+        }
+        "plugin-enable" => {
+            call(&mut c, Request::SetPluginPermissions { id: arg(1), granted: args[2..].to_vec() });
+            call(&mut c, Request::SetPluginEnabled { id: arg(1), enabled: true });
+        }
+        "plugin-log" => {
+            if let Response::Log { lines } = call(&mut c, Request::GetPluginLog { id: arg(1) }) {
+                lines.iter().for_each(|l| println!("{l}"));
+            }
+        }
         "quit" => {
             call(&mut c, Request::Shutdown);
         }

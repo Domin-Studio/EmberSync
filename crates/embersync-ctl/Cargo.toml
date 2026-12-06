@@ -16,6 +16,7 @@ path = "src/main.rs"
 [dependencies]
 embersync-core.workspace = true
 serde_json.workspace = true
+embersync-plugin = { workspace = true, default-features = false }
 
 [lints]
 workspace = true

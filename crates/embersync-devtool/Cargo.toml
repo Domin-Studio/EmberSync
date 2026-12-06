@@ -1,0 +1,23 @@
+[package]
+name = "embersync-devtool"
+description = "ember-dev: create, build, validate and package EmberSync plugins and themes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "ember-dev"
+path = "src/main.rs"
+
+[dependencies]
+embersync-core.workspace = true
+embersync-plugin = { workspace = true, default-features = false }
+embersync-theme.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true
