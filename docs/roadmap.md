@@ -33,10 +33,10 @@ start it and everything is just there.
 | 1 | **One-click installer** (per-user, no admin: copies to `%LOCALAPPDATA%\Programs\EmberSync`, Start-menu entry, start-with-Windows on, launches the app) | "Start the app and everything is there" needs a real install, not a build folder | M |
 | 2 | **Move from the test config to the real one** and run EmberSync as the daily driver for a week | Real-world bugs only show up in daily use | S |
 | 3 | **24-hour soak test** (`embersync-ctl stats 86400`) — memory trend, handle count, device reconnects | Prove "no leaks, safe to run forever" | S |
-| 4 | **RAM refresh setting** (Smooth 10 fps / Eco 4 fps / Static only) and one helper call per frame for all sticks. Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
-| 6 | **UI consistency pass** — Devices and Marketplace details onto the newest kit; keyboard navigation everywhere (Layout, Profiles, Settings, Integrations and Cooling were rebuilt 2026-12-06) | Premium feel everywhere | S |
-| 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 8 | **Fan curve editor** — drag curve points (presets work today), pick the temperature source per fan | Fine-grained control | S |
+| 4 | **RAM: one helper call per frame for all sticks** (the Eco / Balanced / Smooth refresh setting shipped 2026-12-06). Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
+| 5 | **UI consistency pass** — Devices and Marketplace details onto the newest kit; keyboard navigation everywhere (Layout, Profiles, Settings, Integrations and Cooling were rebuilt 2026-12-06) | Premium feel everywhere | S |
+| 6 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
+| 7 | **Fan curve editor** — drag curve points (presets work today), pick the temperature source per fan | Fine-grained control | S |
 
 ## 3. Next — the following few weeks
 
