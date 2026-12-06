@@ -57,7 +57,7 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 | Manufacturer | Model | USB ID | Interface | Features | Status | Notes |
 |---|---|---|---|---|---|---|
 | SteelSeries | Aerox 5 Wireless — cable | `1038:1854` | HID output reports, MI_03 | ✅ 3-zone lighting · ✅ DPI stages · ✅ Battery + charging · 🧪 Polling rate · 🧪 Sleep / dim timers · 🧪 Save to onboard memory | ✅ Verified | Each write takes ~17 ms; handled by a dedicated device worker. Current DPI can't be read back from the mouse. |
-| SteelSeries | Aerox 5 Wireless — 2.4 GHz dongle | `1038:1852` | HID output reports, MI_03 | ✅ Detected and battery read (100 %, not charging) · 🧪 Lighting · 🧪 DPI · 🧪 Polling rate · 🧪 Timers | 🧪 Experimental | Wireless commands use the `0x40` prefix. Hot-plug from cable to dongle was observed working. Lighting/DPI over the dongle not yet confirmed by eye. |
+| SteelSeries | Aerox 5 Wireless — 2.4 GHz dongle | `1038:1852` | HID output reports, MI_03 | ✅ 3-zone lighting · ✅ DPI stages · ✅ Battery + charging · 🧪 Polling rate · 🧪 Sleep / dim timers · 🧪 Save to onboard memory | ✅ Verified | Wireless commands use the `0x40` prefix. Hot-plug from cable to dongle observed working. |
 | SteelSeries | Aerox 5 Wireless Destiny 2 / Diablo IV editions | `1038:185E`, `1038:1862`, `1038:185C`, `1038:1860` | HID, MI_03 | 🧪 as above | 🧪 Experimental | Same protocol. |
 | Razer, Logitech (HID++ 2.0), Corsair, Glorious, Zowie, Endgame Gear, Pulsar, Lamzu | various | various | HID | — | 🔜 Planned | Logitech HID++ is the highest-priority next family. |
 

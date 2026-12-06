@@ -191,7 +191,7 @@ pub static KNOWN_USB: &[KnownUsb] = &[
         P::SteelSeriesAerox5 { wireless: true },
         Some(3),
         None,
-        Exp,
+        Ver,
     ),
     usb(
         STEELSERIES,
