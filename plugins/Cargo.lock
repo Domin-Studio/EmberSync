@@ -17,7 +17,105 @@ dependencies = [
 ]
 
 [[package]]
+name = "ember-beat-ripple"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-candlelight"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
 name = "ember-cpu-heat"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-fireworks"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-heartbeat"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-lava-lamp"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-lightning-storm"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-matrix-rain"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-meteor-shower"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-ocean"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-plasma"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-police-lights"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-screen-mood"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-system-monitor"
+version = "1.0.0"
+dependencies = [
+ "embersync-plugin-sdk",
+]
+
+[[package]]
+name = "ember-vortex"
 version = "1.0.0"
 dependencies = [
  "embersync-plugin-sdk",

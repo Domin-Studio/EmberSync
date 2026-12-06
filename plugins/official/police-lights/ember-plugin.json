@@ -1,0 +1,31 @@
+{
+  "schema": 1,
+  "id": "studio.domin.police-lights",
+  "name": "Police Lights",
+  "description": "Alternating double flashes, side to side or across the whole layout.",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "min_embersync": "0.1.0",
+  "platforms": ["any"],
+  "type": "effect",
+  "permissions": ["effects.register"],
+  "dependencies": [],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/Domin-Studio/EmberSync",
+  "changelog": "CHANGELOG.md",
+  "license": "MIT OR Apache-2.0",
+  "effects": [
+    {
+      "id": "police-lights",
+      "name": "Police Lights",
+      "description": "Alternating double flashes",
+      "category": "Alert",
+      "params": [
+        { "key": "a", "label": "First colour", "kind": { "type": "color" }, "default": { "type": "color", "value": "#ff0000" } },
+        { "key": "b", "label": "Second colour", "kind": { "type": "color" }, "default": { "type": "color", "value": "#0030ff" } },
+        { "key": "speed", "label": "Speed", "kind": { "type": "float", "min": 0.2, "max": 3.0, "step": 0.05 }, "default": { "type": "float", "value": 1.0 } },
+        { "key": "style", "label": "Style", "kind": { "type": "choice", "options": [["split", "Left / right"], ["full", "Whole layout"]] }, "default": { "type": "choice", "value": "split" } }
+      ]
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 # Example EmberSync plugins. Built for wasm32-unknown-unknown (see README.md).
 [workspace]
 resolver = "3"
-members = ["examples/aurora", "examples/cpu-heat", "examples/audio-bars", "template"]
+members = ["examples/*", "official/*", "template"]
 
 [workspace.package]
 edition = "2024"

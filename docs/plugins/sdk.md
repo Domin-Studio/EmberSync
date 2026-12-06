@@ -19,6 +19,32 @@ embersync-plugin-sdk = { git = "https://github.com/Domin-Studio/EmberSync" }
 | `trait Effect` | `fn new(&Params) -> Self`, `fn render(&mut self, &Frame, &mut [Rgb])`, `fn animated(&self) -> bool { true }` |
 | `sample_palette(&[Rgb], t)` | smooth, wrapping palette lookup |
 | `ember_plugin!(A, B, …)` | generates the ABI exports; order = `effects` order in the manifest |
+| `Rgb::saturating_add(other)` | additive blend for overlapping lights (meteors, rings, bursts) |
+
+## Helpers (`util`)
+
+Deterministic and allocation-free, so the same time always gives the same picture.
+
+| Function | Use |
+|---|---|
+| `hash(u32)`, `rand01(u32)` | stateless randomness: derive "random" positions from an index or time slot |
+| `noise2(x, y)`, `fbm(x, y, octaves)` | smooth value noise / layered noise in 0–1 (clouds, water, flames) |
+| `smoothstep(e0, e1, x)`, `fract(x)` | easing and wrapping |
+| `Rng::new(seed)`, `next_f32()`, `range(lo, hi)` | small seeded generator when you do keep state |
+
+## Testing (`testing`)
+
+Unit-test effects natively with `cargo test --target x86_64-pc-windows-msvc` — no EmberSync needed.
+
+```rust
+use embersync_plugin_sdk::testing::*;
+let p = ParamsBuilder::default().color(0xff0000).float(1.0).build(); // manifest order
+assert_lively::<MyEffect>(&p);              // lights something, and changes if animated
+let frames = render_frames::<MyEffect>(&p, &grid(24, 6), 60);    // inspect pixels yourself
+```
+
+Host functions return `None` natively, which also tests your "permission not granted" path.
+The [official plugins](../../plugins/official/) are complete examples.
 
 ## Host API (`host`)
 

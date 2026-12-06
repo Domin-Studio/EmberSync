@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "studio.domin.system-monitor",
+  "name": "System Monitor",
+  "description": "CPU and memory load as glowing bars across your layout.",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "min_embersync": "0.1.0",
+  "platforms": ["any"],
+  "type": "effect",
+  "permissions": ["effects.register", "sensors.read"],
+  "dependencies": [],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/Domin-Studio/EmberSync",
+  "changelog": "CHANGELOG.md",
+  "license": "MIT OR Apache-2.0",
+  "effects": [
+    {
+      "id": "system-monitor",
+      "name": "System Monitor",
+      "description": "CPU and memory meters",
+      "category": "System",
+      "params": [
+        { "key": "low", "label": "Low load", "kind": { "type": "color" }, "default": { "type": "color", "value": "#2060ff" } },
+        { "key": "high", "label": "High load", "kind": { "type": "color" }, "default": { "type": "color", "value": "#ff2020" } },
+        { "key": "layout", "label": "Show", "kind": { "type": "choice", "options": [["split", "CPU top, memory bottom"], ["cpu", "CPU only"], ["memory", "Memory only"]] }, "default": { "type": "choice", "value": "split" } }
+      ]
+    }
+  ]
+}

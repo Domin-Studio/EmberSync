@@ -29,6 +29,162 @@
 
 #![warn(missing_docs)]
 
+/// Small, deterministic helpers for effects (noise, randomness, easing). Allocation-free.
+pub mod util {
+    /// Integer hash (PCG-style output permutation).
+    pub fn hash(mut n: u32) -> u32 {
+        n = n.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
+        let w = ((n >> ((n >> 28) + 4)) ^ n).wrapping_mul(277_803_737);
+        (w >> 22) ^ w
+    }
+    /// Hash to a float in `0..1`.
+    pub fn rand01(n: u32) -> f32 {
+        (hash(n) >> 8) as f32 / (1u32 << 24) as f32
+    }
+    /// Smooth Hermite step between `e0` and `e1`.
+    pub fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
+        let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    }
+    /// Fractional part.
+    pub fn fract(x: f32) -> f32 {
+        x - x.floor()
+    }
+    /// 2-D value noise in `0..1`, smooth in both axes.
+    pub fn noise2(x: f32, y: f32) -> f32 {
+        let (xi, yi) = (x.floor() as i32, y.floor() as i32);
+        let (xf, yf) = (fract(x), fract(y));
+        let h = |a: i32, b: i32| {
+            rand01((a as u32).wrapping_mul(73_856_093) ^ (b as u32).wrapping_mul(19_349_663))
+        };
+        let s = |t: f32| t * t * (3.0 - 2.0 * t);
+        let top = h(xi, yi) + (h(xi + 1, yi) - h(xi, yi)) * s(xf);
+        let bottom = h(xi, yi + 1) + (h(xi + 1, yi + 1) - h(xi, yi + 1)) * s(xf);
+        top + (bottom - top) * s(yf)
+    }
+    /// Layered noise (`octaves` ≤ 6) in `0..1`.
+    pub fn fbm(x: f32, y: f32, octaves: u32) -> f32 {
+        let (mut v, mut amp, mut freq, mut norm) = (0.0, 0.5, 1.0, 0.0);
+        for _ in 0..octaves.clamp(1, 6) {
+            v += noise2(x * freq, y * freq) * amp;
+            norm += amp;
+            amp *= 0.5;
+            freq *= 2.0;
+        }
+        v / norm
+    }
+    /// Tiny seeded RNG (xorshift64*).
+    pub struct Rng(u64);
+    impl Rng {
+        /// New generator; any seed works.
+        pub fn new(seed: u64) -> Self {
+            Self(seed | 1)
+        }
+        /// Next float in `0..1`.
+        pub fn next_f32(&mut self) -> f32 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            (self.0.wrapping_mul(0x2545_F491_4F6C_DD1D) >> 40) as f32 / (1u64 << 24) as f32
+        }
+        /// Next float in `lo..hi`.
+        pub fn range(&mut self, lo: f32, hi: f32) -> f32 {
+            lo + (hi - lo) * self.next_f32()
+        }
+    }
+}
+
+/// Helpers for unit-testing effects natively (`cargo test`), without EmberSync running.
+pub mod testing {
+    use super::{Effect, Frame, PARAM_STRIDE, Params, Rgb};
+
+    /// Build [`Params`] in manifest order.
+    #[derive(Default)]
+    pub struct ParamsBuilder(Vec<u32>);
+    impl ParamsBuilder {
+        fn push(mut self, words: &[u32]) -> Self {
+            let mut slot = [0u32; PARAM_STRIDE];
+            slot[..words.len().min(PARAM_STRIDE)].copy_from_slice(&words[..words.len().min(PARAM_STRIDE)]);
+            self.0.extend_from_slice(&slot);
+            self
+        }
+        /// Next parameter is a float.
+        pub fn float(self, v: f32) -> Self {
+            self.push(&[v.to_bits()])
+        }
+        /// Next parameter is a bool.
+        pub fn bool(self, v: bool) -> Self {
+            self.push(&[v as u32])
+        }
+        /// Next parameter is a colour (`0xRRGGBB`).
+        pub fn color(self, rgb: u32) -> Self {
+            self.push(&[rgb])
+        }
+        /// Next parameter is a choice index.
+        pub fn choice(self, i: u32) -> Self {
+            self.push(&[i])
+        }
+        /// Next parameter is a palette (`0xRRGGBB` each, up to 8).
+        pub fn palette(self, colors: &[u32]) -> Self {
+            let mut w = vec![colors.len().min(8) as u32];
+            w.extend(colors.iter().take(8));
+            self.push(&w)
+        }
+        /// Finish.
+        pub fn build(self) -> Params {
+            Params::from_words(self.0)
+        }
+    }
+
+    /// A `cols`×`rows` grid of LED positions covering the canvas.
+    pub fn grid(cols: usize, rows: usize) -> Vec<[f32; 2]> {
+        (0..cols * rows)
+            .map(|i| {
+                [
+                    ((i % cols) as f32 + 0.5) / cols as f32,
+                    ((i / cols) as f32 + 0.5) / rows as f32,
+                ]
+            })
+            .collect()
+    }
+
+    /// Render `frames` frames at 30 fps and return every frame.
+    pub fn render_frames<E: Effect>(params: &Params, positions: &[[f32; 2]], frames: usize) -> Vec<Vec<Rgb>> {
+        let mut e = E::new(params);
+        let mut out = Vec::with_capacity(frames);
+        for i in 0..frames {
+            let mut buf = vec![Rgb::BLACK; positions.len()];
+            e.render(
+                &Frame {
+                    t: i as f32 / 30.0,
+                    dt: 1.0 / 30.0,
+                    positions,
+                },
+                &mut buf,
+            );
+            out.push(buf);
+        }
+        out
+    }
+
+    /// Assert an effect is alive: not all black, and (if animated) changes over time.
+    pub fn assert_lively<E: Effect>(params: &Params) {
+        let pos = grid(24, 6);
+        let frames = render_frames::<E>(params, &pos, 120);
+        assert!(
+            frames.iter().any(|f| f.iter().any(|c| *c != Rgb::BLACK)),
+            "effect never lights anything"
+        );
+        let e = E::new(params);
+        if e.animated() {
+            assert!(
+                frames.windows(2).any(|w| w[0] != w[1]),
+                "animated effect never changes"
+            );
+        }
+    }
+}
+
 /// ABI version implemented by this SDK.
 pub const ABI_VERSION: i32 = 1;
 /// Words per encoded parameter (must match the host).
@@ -67,6 +223,14 @@ impl Rgb {
             (self.r as f32 * f) as u8,
             (self.g as f32 * f) as u8,
             (self.b as f32 * f) as u8,
+        )
+    }
+    /// Additive blend, clamped per channel (for overlapping light sources).
+    pub fn saturating_add(self, o: Rgb) -> Self {
+        Self::new(
+            self.r.saturating_add(o.r),
+            self.g.saturating_add(o.g),
+            self.b.saturating_add(o.b),
         )
     }
     /// Linear blend towards `o`, `t` in 0..=1.
