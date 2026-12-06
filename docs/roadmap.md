@@ -25,7 +25,6 @@ Chosen by **protocol availability × ability to test physically**, not brand pop
 | 1 | Razer extended-matrix keyboards | openrazer/OpenRGB | Yes (Cynosa Lite) | Verified (lighting, brightness) |
 | 1 | SteelSeries Aerox 5 | rivalcfg | Yes | Verified (lighting, DPI, battery) |
 | 1 | SteelSeries Arctis Pro Wireless | HeadsetControl | Yes | Verified (status, battery) |
-
 | 2 | Aerox 5 button remap, 2.4 GHz mode | rivalcfg | Partly (no dongle) | Planned |
 | 2 | Razer mice (DPI, polling, lighting) | openrazer | No | Experimental drivers only after review |
 | 3 | Logitech HID++ 2.0 (DPI, report rate, onboard profiles, lighting) | Solaar/libratbag research | No | Planned — needs hardware |
