@@ -35,7 +35,7 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 
 | Manufacturer | Model | Bus | Features | Status | Notes |
 |---|---|---|---|---|---|
-| ASUS | Radeon RX 9070 (ROG/TUF RGB) | GPU I²C via the AMD driver | — | ⛔ Not supported yet | GPU lighting controllers sit on the card's I²C bus, reachable only through the AMD driver's I²C interface or a kernel driver. Writing to the wrong I²C address on a GPU can reach voltage controllers, so this needs a read-only identification step first. **Decision pending** — see [roadmap](../roadmap.md). |
+| ASUS | Radeon RX 9070 (PCI 1002:7550, subsystem 1043:0618) | GPU I²C | — | ⛔ Not supported yet | **Read-only probe 2026-12-06:** through the AMD driver's I²C API (ADL), no device answered on any of 8 I²C lines at the known ASUS Aura GPU addresses (0x29, 0x2A, 0x67, 0x68); the Aura signature `0x1589` was not found. No write was issued. OpenRGB also has no RDNA 4 ASUS support. Next option is a kernel-level GPU I²C path, which needs further research before anything is written to the card. |
 
 ## Memory (RAM)
 

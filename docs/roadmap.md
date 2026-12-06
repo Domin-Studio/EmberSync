@@ -25,14 +25,16 @@ Chosen by **protocol availability × ability to test physically**, not brand pop
 | 1 | Razer extended-matrix keyboards | openrazer/OpenRGB | Yes (Cynosa Lite) | Verified (lighting, brightness) |
 | 1 | SteelSeries Aerox 5 | rivalcfg | Yes | Verified (lighting, DPI, battery) |
 | 1 | SteelSeries Arctis Pro Wireless | HeadsetControl | Yes | Verified (status, battery) |
-| 2 | HyperX QuadCast S lighting | OpenRGB | Yes | Next |
+
 | 2 | Aerox 5 button remap, 2.4 GHz mode | rivalcfg | Partly (no dongle) | Planned |
 | 2 | Razer mice (DPI, polling, lighting) | openrazer | No | Experimental drivers only after review |
 | 3 | Logitech HID++ 2.0 (DPI, report rate, onboard profiles, lighting) | Solaar/libratbag research | No | Planned — needs hardware |
 | 3 | Corsair peripherals | OpenRGB/ckb-next | No | Planned |
 | 3 | MSI Mystic Light USB, Gigabyte RGB Fusion 2 USB, ASRock Polychrome USB | OpenRGB | No | Planned (experimental) |
 | 3 | OpenRGB SDK bridge (access OpenRGB's devices incl. RAM via its driver) | OpenRGB SDK doc | Needs OpenRGB | Planned |
-| — | SMBus RAM / GPU I²C natively | — | — | Not planned without a safe, signed driver story |
+| 2 | HyperX QuadCast S lighting | OpenRGB | Yes | **Verified** (2026-12-06) |
+| 2 | SMBus RAM (Crucial Ballistix first) via the signed **PawnIO** driver | OpenRGB research + PawnIO `SmbusPIIX4` module | Yes (Ballistix on B550) | Approved by the owner. Needs PawnIO installed once (admin); elevated helper; read-only signature check (regs 0xA0–0xAF) before any write; no address-remap writes; module downloaded from PawnIO's GitHub releases with a pinned checksum |
+| 3 | ASUS GPU RGB (RX 9070) | none public for RDNA 4 | Yes | Read-only ADL probe found no controller; needs a kernel-level I²C path — research only, no writes without owner approval |
 
 ## Feature roadmap
 
