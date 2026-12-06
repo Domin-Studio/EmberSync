@@ -55,8 +55,6 @@ $p = Get-Process embersync-service; $c0 = $p.TotalProcessorTime; Start-Sleep 30;
 
 - Long-running stability (24 h+ memory trend) — scripted with `embersync-ctl stats 86400`.
 - Audio spectrum and screen ambience CPU (providers implemented; not yet benchmarked).
-- Plugin overhead with 1/5/10 plugins (benchmark harness planned in `embersync-plugin`).
-- UI process memory and GPU use while open/minimised.
 
 ## Later measurements (2026-12-06, same machine)
 
