@@ -399,9 +399,9 @@ fn curve_editor(
         Stroke::new(1.0, col.danger.gamma_multiply(0.7)),
     );
     p.text(
-        egui::pos2(ex - 4.0, plot.top() + 6.0),
-        egui::Align2::RIGHT_CENTER,
-        "100% here",
+        egui::pos2(ex + 4.0, plot.bottom() - 8.0),
+        egui::Align2::LEFT_CENTER,
+        format!("{EMERGENCY_C:.0}°: all 100%"),
         egui::FontId::proportional(10.0),
         col.danger,
     );
