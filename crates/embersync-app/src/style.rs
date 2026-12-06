@@ -15,6 +15,8 @@ pub struct UiConfig {
     pub reduce_motion: bool,
     /// The user declined the one-time RAM lighting setup prompt; don't ask again automatically.
     pub ram_setup_declined: bool,
+    /// Sidebar shows icons only.
+    pub nav_collapsed: bool,
 }
 
 impl Default for UiConfig {
@@ -23,6 +25,7 @@ impl Default for UiConfig {
             theme: embersync_theme::DEFAULT_THEME.into(),
             reduce_motion: false,
             ram_setup_declined: false,
+            nav_collapsed: false,
         }
     }
 }

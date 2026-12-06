@@ -366,33 +366,97 @@ impl App {
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
         let col = self.colors.clone();
-        ui.add_space(18.0);
+        let collapsed = self.ui_cfg.nav_collapsed;
+        ui.add_space(16.0);
         ui.horizontal(|ui| {
-            ui.add_space(18.0);
+            ui.add_space(if collapsed { 20.0 } else { 18.0 });
             crate::widgets::logo(ui, 30.0);
-            ui.add_space(4.0);
-            ui.vertical(|ui| {
-                ui.label(h("EmberSync", 18.0, col.text));
-                ui.label(RichText::new("Domin Studio").size(11.0).color(col.muted));
-            });
+            if !collapsed {
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.label(h("EmberSync", 18.0, col.text));
+                    ui.label(RichText::new("Domin Studio").size(11.0).color(col.muted));
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(8.0);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                RichText::new(icon::CARET_DOUBLE_LEFT).size(15.0).color(col.muted),
+                            )
+                            .frame(false),
+                        )
+                        .on_hover_text("Collapse sidebar")
+                        .clicked()
+                    {
+                        self.ui_cfg.nav_collapsed = true;
+                        self.ui_cfg.save();
+                    }
+                });
+            }
         });
-        ui.add_space(18.0);
-        for (group, items) in NAV {
+        if collapsed {
+            ui.add_space(6.0);
             ui.horizontal(|ui| {
-                ui.add_space(24.0);
-                kit::overline(ui, &col, group);
+                ui.add_space(26.0);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(icon::CARET_DOUBLE_RIGHT)
+                                .size(15.0)
+                                .color(col.muted),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text("Expand sidebar")
+                    .clicked()
+                {
+                    self.ui_cfg.nav_collapsed = false;
+                    self.ui_cfg.save();
+                }
             });
-            ui.add_space(2.0);
+        }
+        ui.add_space(16.0);
+        for (group, items) in NAV {
+            if !collapsed {
+                ui.horizontal(|ui| {
+                    ui.add_space(24.0);
+                    kit::overline(ui, &col, group);
+                });
+                ui.add_space(2.0);
+            }
             for (page, ic) in items {
                 let selected = self.page == *page;
-                if nav_item(ui, &col, ic, page.title(), selected).clicked() && !selected {
+                let label = if collapsed { "" } else { page.title() };
+                let r = nav_item(ui, &col, ic, label, selected);
+                let r = if collapsed {
+                    r.on_hover_text(page.title())
+                } else {
+                    r
+                };
+                if r.clicked() && !selected {
                     self.go(*page);
                 }
             }
-            ui.add_space(12.0);
+            ui.add_space(if collapsed { 10.0 } else { 12.0 });
         }
         ui.with_layout(egui::Layout::bottom_up(egui::Align::LEFT), |ui| {
             ui.add_space(12.0);
+            let online = self.client.is_some() && self.state.is_some();
+            if collapsed {
+                ui.horizontal(|ui| {
+                    ui.add_space(30.0);
+                    let c = if online { col.success } else { col.danger };
+                    let (r, resp) = ui.allocate_exact_size(vec2(10.0, 10.0), Sense::hover());
+                    ui.painter().circle_filled(r.center(), 5.0, c);
+                    resp.on_hover_text(if online {
+                        "Service running"
+                    } else {
+                        "Service offline"
+                    });
+                });
+                return;
+            }
             ui.horizontal(|ui| {
                 ui.add_space(24.0);
                 ui.label(
@@ -438,32 +502,6 @@ impl App {
             ui.set_height(40.0);
             ui.label(h(self.page.title(), 28.0, col.text));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                // Power: lights on/off (restores the previous brightness).
-                let mut on = st.lighting.brightness > 0;
-                if kit::toggle(ui, &col, &mut on)
-                    .on_hover_text("Lights on / off")
-                    .changed()
-                {
-                    let b = if on { self.last_brightness.max(10) } else { 0 };
-                    self.send(Request::SetBrightness { brightness: b });
-                }
-                ui.label(RichText::new(icon::POWER).size(18.0).color(if on {
-                    col.accent
-                } else {
-                    col.muted
-                }));
-                ui.add_space(18.0);
-                let mut b = st.lighting.brightness;
-                ui.spacing_mut().slider_width = 130.0;
-                if ui
-                    .add(egui::Slider::new(&mut b, 0..=100).show_value(false))
-                    .on_hover_text(format!("Brightness {b}%"))
-                    .changed()
-                {
-                    self.send(Request::SetBrightness { brightness: b });
-                }
-                ui.label(RichText::new(icon::SUN).size(18.0).color(col.muted));
-                ui.add_space(18.0);
                 let name = st
                     .profiles
                     .iter()
@@ -484,9 +522,212 @@ impl App {
                             }
                         }
                     });
+                ui.label(RichText::new("Profile").size(12.0).color(col.muted));
             });
         });
         ui.add_space(16.0);
+    }
+
+    /// The "now playing" bar: current effect, transport (rotation timer, previous, pause, next,
+    /// shuffle), favourite, brightness and power. Always visible, like a media player.
+    fn player_bar(&mut self, ui: &mut egui::Ui) {
+        let col = self.colors.clone();
+        let Some(st) = self.state.clone() else { return };
+        let pb = st.playback.clone();
+        let effect = st.lighting.base.effect.clone();
+        let desc = self.effects.iter().find(|e| e.id == effect).cloned();
+        let w = ui.available_width();
+        ui.horizontal_centered(|ui| {
+            ui.set_height(64.0);
+            // ------------------------------------------------ current effect
+            ui.allocate_ui_with_layout(
+                vec2((w * 0.3).min(340.0), 56.0),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    let (r, thumb) = ui.allocate_exact_size(vec2(72.0, 44.0), Sense::click());
+                    if st.lighting.brightness == 0 {
+                        ui.painter().rect_filled(r, 8.0, col.surface_alt);
+                        ui.painter().text(
+                            r.center(),
+                            egui::Align2::CENTER_CENTER,
+                            icon::MOON,
+                            egui::FontId::proportional(18.0),
+                            col.muted,
+                        );
+                    } else if let Some(c) = self.previews.render("player", &st.lighting.base, 9, 5) {
+                        kit::led_panel(ui.painter(), r, 9, 5, c, col.surface_alt);
+                    }
+                    if thumb
+                        .on_hover_cursor(egui::CursorIcon::PointingHand)
+                        .on_hover_text("Edit this effect")
+                        .clicked()
+                    {
+                        self.go(Page::Effects);
+                    }
+                    ui.add_space(4.0);
+                    ui.vertical(|ui| {
+                        let name = desc
+                            .as_ref()
+                            .map(|d| d.name.clone())
+                            .unwrap_or_else(|| effect.clone());
+                        ui.label(RichText::new(name).font(kit::semibold(14.0)).color(col.text));
+                        let sub = match (&desc, pb.paused) {
+                            (_, true) => "Paused".to_string(),
+                            (Some(d), _) => d.category.clone(),
+                            _ => String::new(),
+                        };
+                        ui.label(RichText::new(sub).size(11.5).color(col.muted));
+                    });
+                    let fav = pb.favorites.contains(&effect);
+                    let star =
+                        RichText::new(icon::STAR)
+                            .size(17.0)
+                            .color(if fav { col.warning } else { col.muted });
+                    if ui
+                        .add(egui::Button::new(star).frame(false))
+                        .on_hover_text(if fav {
+                            "Remove from favourites"
+                        } else {
+                            "Add to favourites (next / previous cycle through favourites)"
+                        })
+                        .clicked()
+                    {
+                        let mut p = pb.clone();
+                        if fav {
+                            p.favorites.retain(|f| *f != effect);
+                        } else {
+                            p.favorites.push(effect.clone());
+                        }
+                        self.send(Request::SetPlayback { playback: p });
+                    }
+                },
+            );
+
+            // ------------------------------------------------ transport (centred)
+            let used = ui.min_rect().width();
+            let transport_w = 300.0;
+            ui.add_space(((w - transport_w) / 2.0 - used).max(8.0));
+            let small = |glyph: &str, on: bool| {
+                RichText::new(glyph)
+                    .size(19.0)
+                    .color(if on { col.accent } else { col.text })
+            };
+            // Rotation timer
+            let timer_label = if pb.rotate_minutes > 0 {
+                format!("{}  {} min", icon::TIMER, pb.rotate_minutes)
+            } else {
+                icon::TIMER.to_string()
+            };
+            let timer = ui
+                .add(
+                    egui::Button::new(
+                        RichText::new(timer_label)
+                            .size(if pb.rotate_minutes > 0 { 14.0 } else { 19.0 })
+                            .color(if pb.rotate_minutes > 0 {
+                                col.accent
+                            } else {
+                                col.text
+                            }),
+                    )
+                    .frame(false),
+                )
+                .on_hover_text("Change effect automatically");
+            egui::Popup::menu(&timer).show(|ui| {
+                ui.label(RichText::new("Next effect every…").size(12.0).color(col.muted));
+                for (m, label) in [
+                    (0u16, "Off"),
+                    (5, "5 minutes"),
+                    (15, "15 minutes"),
+                    (30, "30 minutes"),
+                    (60, "1 hour"),
+                ] {
+                    if ui.selectable_label(pb.rotate_minutes == m, label).clicked() {
+                        let mut p = pb.clone();
+                        p.rotate_minutes = m;
+                        self.send(Request::SetPlayback { playback: p });
+                    }
+                }
+            });
+            ui.add_space(10.0);
+            if ui
+                .add(egui::Button::new(small(icon::SKIP_BACK, false)).frame(false))
+                .on_hover_text("Previous effect")
+                .clicked()
+            {
+                self.send(Request::StepEffect { direction: -1 });
+            }
+            ui.add_space(8.0);
+            // Big play / pause
+            let (r, resp) = ui.allocate_exact_size(vec2(44.0, 44.0), Sense::click());
+            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.1);
+            ui.painter()
+                .circle_filled(r.center(), 22.0, col.accent.gamma_multiply(0.85 + 0.15 * hover));
+            ui.painter().text(
+                r.center(),
+                egui::Align2::CENTER_CENTER,
+                if pb.paused { icon::PLAY } else { icon::PAUSE },
+                egui::FontId::proportional(20.0),
+                col.bg,
+            );
+            if resp
+                .on_hover_text(if pb.paused {
+                    "Resume animation"
+                } else {
+                    "Pause animation (freezes the current frame)"
+                })
+                .clicked()
+            {
+                let mut p = pb.clone();
+                p.paused = !p.paused;
+                self.send(Request::SetPlayback { playback: p });
+            }
+            ui.add_space(8.0);
+            if ui
+                .add(egui::Button::new(small(icon::SKIP_FORWARD, false)).frame(false))
+                .on_hover_text("Next effect")
+                .clicked()
+            {
+                self.send(Request::StepEffect { direction: 1 });
+            }
+            ui.add_space(10.0);
+            if ui
+                .add(egui::Button::new(small(icon::SHUFFLE, pb.shuffle)).frame(false))
+                .on_hover_text(if pb.shuffle { "Shuffle on" } else { "Shuffle off" })
+                .clicked()
+            {
+                let mut p = pb.clone();
+                p.shuffle = !p.shuffle;
+                self.send(Request::SetPlayback { playback: p });
+            }
+
+            // ------------------------------------------------ brightness + power (right)
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let mut on = st.lighting.brightness > 0;
+                if kit::toggle(ui, &col, &mut on)
+                    .on_hover_text("Lights on / off")
+                    .changed()
+                {
+                    let b = if on { self.last_brightness.max(10) } else { 0 };
+                    self.send(Request::SetBrightness { brightness: b });
+                }
+                ui.label(RichText::new(icon::POWER).size(18.0).color(if on {
+                    col.accent
+                } else {
+                    col.muted
+                }));
+                ui.add_space(14.0);
+                let mut b = st.lighting.brightness;
+                ui.spacing_mut().slider_width = 110.0;
+                if ui
+                    .add(egui::Slider::new(&mut b, 0..=100).show_value(false))
+                    .on_hover_text(format!("Brightness {b}%"))
+                    .changed()
+                {
+                    self.send(Request::SetBrightness { brightness: b });
+                }
+                ui.label(RichText::new(icon::SUN).size(18.0).color(col.muted));
+            });
+        });
     }
 
     fn disconnected(&mut self, ui: &mut egui::Ui) {
@@ -650,13 +891,30 @@ impl eframe::App for App {
         let col = self.colors.clone();
         egui::Panel::left("nav")
             .resizable(false)
-            .exact_size(220.0)
+            .exact_size(if self.ui_cfg.nav_collapsed { 76.0 } else { 220.0 })
             .frame(
                 egui::Frame::new()
                     .fill(col.sidebar)
                     .stroke(Stroke::new(1.0, col.border)),
             )
             .show(ui, |ui| self.sidebar(ui));
+        if self.client.is_some() && self.state.is_some() {
+            egui::Panel::bottom("player")
+                .resizable(false)
+                .exact_size(76.0)
+                .frame(
+                    egui::Frame::new()
+                        .fill(col.sidebar)
+                        .stroke(Stroke::new(1.0, col.border))
+                        .inner_margin(egui::Margin {
+                            left: 20,
+                            right: 24,
+                            top: 6,
+                            bottom: 6,
+                        }),
+                )
+                .show(ui, |ui| self.player_bar(ui));
+        }
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(col.bg).inner_margin(egui::Margin {
                 left: 32,

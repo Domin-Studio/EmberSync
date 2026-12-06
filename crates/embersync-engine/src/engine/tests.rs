@@ -395,3 +395,93 @@ fn every_request_is_handled_without_panicking() {
         "Desk strip"
     );
 }
+
+fn wave() -> LightingState {
+    LightingState {
+        base: EffectSpec::new("builtin:wave"),
+        overrides: vec![],
+        brightness: 100,
+    }
+}
+
+#[test]
+fn pause_freezes_the_frame_and_stops_scheduling() {
+    let mut e = engine_with(wave());
+    let probe = Probe::default();
+    e.add_driver(test_dev("d", 20, &probe));
+    let t0 = Instant::now();
+    e.tick(t0);
+    e.flush_io();
+    let pb = embersync_core::config::Playback {
+        paused: true,
+        ..Default::default()
+    };
+    e.handle(Request::SetPlayback { playback: pb });
+    e.tick(t0 + Duration::from_millis(40));
+    e.flush_io();
+    let frozen = probe.last.lock().unwrap().clone();
+    // Long after: no periodic frames are scheduled and the output doesn't change.
+    assert!(
+        e.tick(t0 + Duration::from_secs(3)).is_none(),
+        "paused effect needs no wake-ups"
+    );
+    e.flush_io();
+    assert_eq!(*probe.last.lock().unwrap(), frozen);
+    assert!(e.state().playback.paused);
+}
+
+#[test]
+fn step_effect_cycles_favourites_then_all() {
+    let mut e = engine_with(wave());
+    let pb = embersync_core::config::Playback {
+        favorites: vec![
+            "builtin:static".into(),
+            "builtin:wave".into(),
+            "plugin:not/installed".into(),
+        ],
+        ..Default::default()
+    };
+    e.handle(Request::SetPlayback { playback: pb });
+    e.handle(Request::StepEffect { direction: 1 });
+    assert_eq!(
+        e.state().lighting.base.effect,
+        "builtin:static",
+        "wraps around the installed favourites"
+    );
+    e.handle(Request::StepEffect { direction: -1 });
+    assert_eq!(e.state().lighting.base.effect, "builtin:wave");
+    // No favourites: every input-free effect, never one that captures the screen or audio.
+    e.handle(Request::SetPlayback {
+        playback: Default::default(),
+    });
+    let descs = e.effect_descriptors();
+    for _ in 0..descs.len() + 2 {
+        e.handle(Request::StepEffect { direction: 0 });
+        let id = e.state().lighting.base.effect;
+        let d = descs.iter().find(|d| d.id == id).unwrap();
+        assert!(d.inputs.is_empty(), "{id} needs an input");
+    }
+}
+
+#[test]
+fn rotation_switches_effect_on_schedule() {
+    let mut e = engine_with(wave());
+    let probe = Probe::default();
+    e.add_driver(test_dev("d", 10, &probe));
+    let pb = embersync_core::config::Playback {
+        rotate_minutes: 1,
+        ..Default::default()
+    };
+    e.handle(Request::SetPlayback { playback: pb });
+    let start = Instant::now();
+    let wait = e.tick(start).unwrap();
+    assert!(wait <= Duration::from_secs(60));
+    e.tick(start + Duration::from_secs(30));
+    assert_eq!(e.state().lighting.base.effect, "builtin:wave");
+    e.tick(start + Duration::from_secs(61));
+    assert_ne!(
+        e.state().lighting.base.effect,
+        "builtin:wave",
+        "rotated after a minute"
+    );
+}

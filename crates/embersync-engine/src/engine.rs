@@ -76,6 +76,10 @@ pub struct Engine {
     animated: bool,
     needs_render: bool,
     effect_start: Instant,
+    /// Effect time frozen at this value while playback is paused.
+    paused_t: Option<f32>,
+    /// When the effect last changed by rotation or next/previous (rotation timer base).
+    last_rotate: Instant,
     last_frame: Option<Instant>,
     inputs: InputManager,
     input_frame: InputFrame,
@@ -116,6 +120,8 @@ impl Engine {
             animated: false,
             needs_render: true,
             effect_start: now,
+            paused_t: None,
+            last_rotate: now,
             last_frame: None,
             inputs: InputManager::default(),
             input_frame: InputFrame::default(),
@@ -350,6 +356,7 @@ impl Engine {
         }
         self.inputs.set_demand(&needs);
         self.effect_start = Instant::now();
+        self.paused_t = self.cfg.playback.paused.then_some(0.0);
         self.needs_render = true;
     }
 
@@ -377,7 +384,7 @@ impl Engine {
     pub fn tick(&mut self, now: Instant) -> Option<Duration> {
         let frame_interval = Duration::from_secs_f32(1.0 / self.cfg.render.max_fps.max(1) as f32);
         let identifying = self.slots.iter().any(|s| s.identify_until.is_some());
-        let periodic = (self.animated || identifying) && !self.locked;
+        let periodic = ((self.animated && self.paused_t.is_none()) || identifying) && !self.locked;
         let due = self.needs_render
             || (periodic
                 && self
@@ -390,11 +397,22 @@ impl Engine {
                 self.render_and_send(now);
             }
         }
+        // Effect rotation (works with the UI closed).
+        let rotate_every = (self.cfg.playback.rotate_minutes > 0 && !self.cfg.playback.paused)
+            .then(|| Duration::from_secs(self.cfg.playback.rotate_minutes as u64 * 60));
+        if let Some(every) = rotate_every
+            && now.duration_since(self.last_rotate) >= every
+        {
+            self.step_effect(1);
+        }
         self.keepalives(now);
         self.status_refresh(now);
 
         let mut next: Option<Duration> = None;
         let mut consider = |d: Duration| next = Some(next.map_or(d, |n: Duration| n.min(d)));
+        if let Some(every) = rotate_every {
+            consider(every.saturating_sub(now.duration_since(self.last_rotate)));
+        }
         if periodic && !self.positions.is_empty() {
             let since = self.last_frame.map_or(Duration::ZERO, |l| now.duration_since(l));
             consider(frame_interval.saturating_sub(since).saturating_sub(FRAME_SLACK));
@@ -408,6 +426,58 @@ impl Engine {
             }
         }
         next
+    }
+
+    /// Switch effect: `1` next, `-1` previous, `0` random. Cycles through the favourites if any are
+    /// installed, otherwise through every effect that needs no input (no surprise screen capture).
+    /// With shuffle on, "next" is random too.
+    pub fn step_effect(&mut self, direction: i8) {
+        let descs = self.effect_descriptors();
+        let known = |id: &String| descs.iter().any(|d| &d.id == id);
+        let favs: Vec<String> = self
+            .cfg
+            .playback
+            .favorites
+            .iter()
+            .filter(|f| known(f))
+            .cloned()
+            .collect();
+        let pool: Vec<String> = if favs.is_empty() {
+            descs
+                .iter()
+                .filter(|d| d.inputs.is_empty() && d.id != "builtin:off")
+                .map(|d| d.id.clone())
+                .collect()
+        } else {
+            favs
+        };
+        let n = pool.len();
+        if n == 0 {
+            return;
+        }
+        let cur = self.cfg.active_profile().lighting.base.effect.clone();
+        let pos = pool.iter().position(|id| *id == cur);
+        let random = direction == 0 || (direction > 0 && self.cfg.playback.shuffle);
+        let idx = if random && n > 1 {
+            let seed = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(7, |d| d.subsec_nanos() as usize);
+            let r = seed % (n - 1);
+            match pos {
+                Some(p) if r >= p => r + 1,
+                _ => r,
+            }
+        } else if direction >= 0 {
+            pos.map_or(0, |p| (p + 1) % n)
+        } else {
+            pos.map_or(n - 1, |p| (p + n - 1) % n)
+        };
+        let mut lighting = self.cfg.active_profile().lighting.clone();
+        lighting.base = embersync_core::effect::EffectSpec::new(&pool[idx]);
+        self.cfg.active_profile_mut().lighting = lighting;
+        self.cfg_dirty = true;
+        self.last_rotate = Instant::now();
+        self.rebuild();
     }
 
     /// Drop devices whose worker reported a disconnect.
@@ -436,7 +506,9 @@ impl Engine {
         self.last_frame = Some(now);
         self.needs_render = false;
         self.inputs.snapshot(&mut self.input_frame);
-        let t = now.duration_since(self.effect_start).as_secs_f32();
+        let t = self
+            .paused_t
+            .unwrap_or_else(|| now.duration_since(self.effect_start).as_secs_f32());
         for layer in &mut self.layers {
             let r = layer.range.clone();
             if r.end > self.frame.len() {
@@ -651,11 +723,16 @@ impl Engine {
                 .map(|p| p.summaries(settings))
                 .unwrap_or_default(),
             stats: EngineStats {
-                animated: self.animated,
+                // Paused or static: nothing renders, so report 0 rather than the last measurement.
+                animated: self.animated && self.paused_t.is_none(),
                 target_fps: self.cfg.render.max_fps,
-                measured_fps: if self.animated { self.meter.fps } else { 0.0 },
+                measured_fps: if self.animated && self.paused_t.is_none() {
+                    self.meter.fps
+                } else {
+                    0.0
+                },
                 frame_time_us: self.meter.frame_us,
-                device_writes_per_sec: if self.animated {
+                device_writes_per_sec: if self.animated && self.paused_t.is_none() {
                     self.meter.writes_per_sec
                 } else {
                     0.0
@@ -669,6 +746,7 @@ impl Engine {
             warnings: self.warnings.clone(),
             hw_sensors: crate::hwmon::latest(),
             fan_modes: self.cfg.fans.clone(),
+            playback: self.cfg.playback.clone(),
         }
     }
 
@@ -862,6 +940,29 @@ impl Engine {
                 self.cfg.validate();
                 self.cfg_dirty = true;
                 self.rebuild();
+                Response::Ok
+            }
+            Request::SetPlayback { playback } => {
+                let was_paused = self.cfg.playback.paused;
+                if playback.rotate_minutes != self.cfg.playback.rotate_minutes {
+                    self.last_rotate = Instant::now();
+                }
+                self.cfg.playback = playback;
+                self.cfg.validate();
+                if self.cfg.playback.paused != was_paused {
+                    let now = Instant::now();
+                    if self.cfg.playback.paused {
+                        self.paused_t = Some(now.duration_since(self.effect_start).as_secs_f32());
+                    } else if let Some(t) = self.paused_t.take() {
+                        self.effect_start = now.checked_sub(Duration::from_secs_f32(t)).unwrap_or(now);
+                    }
+                    self.needs_render = true;
+                }
+                self.cfg_dirty = true;
+                Response::Ok
+            }
+            Request::StepEffect { direction } => {
+                self.step_effect(direction);
                 Response::Ok
             }
             Request::SetFanMode { fan, mode } => {

@@ -99,6 +99,14 @@ pub enum Request {
     SetRamLighting {
         enabled: bool,
     },
+    /// Pause, rotation, shuffle and favourites.
+    SetPlayback {
+        playback: crate::config::Playback,
+    },
+    /// Switch effect: `1` next, `-1` previous, `0` random (favourites first, if any).
+    StepEffect {
+        direction: i8,
+    },
     /// Fan control for one fan (`fan` = pin name). `FanMode::Bios` hands it back to the BIOS.
     SetFanMode {
         fan: String,
@@ -197,6 +205,9 @@ pub struct ServiceState {
     /// Motherboard fans and temperatures, when the elevated helper provides them.
     #[serde(default)]
     pub hw_sensors: Option<HwSensors>,
+    /// Pause, rotation and favourites.
+    #[serde(default)]
+    pub playback: crate::config::Playback,
     /// Fan control setting per fan pin name; fans not listed are under BIOS control.
     #[serde(default)]
     pub fan_modes: std::collections::BTreeMap<String, crate::fans::FanMode>,

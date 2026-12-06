@@ -166,6 +166,23 @@ pub struct ServiceConfig {
     /// Fan control per fan pin name (e.g. `CPUFAN`). Missing = BIOS control.
     #[serde(default)]
     pub fans: std::collections::BTreeMap<String, crate::fans::FanMode>,
+    /// Pause, effect rotation and favourites.
+    #[serde(default)]
+    pub playback: Playback,
+}
+
+/// "Now playing" controls.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Playback {
+    /// Animation frozen: the current effect keeps showing its current frame (and uses no CPU).
+    pub paused: bool,
+    /// Switch to the next effect every N minutes (0 = off). Runs in the service, UI closed or not.
+    pub rotate_minutes: u16,
+    /// Next / rotation picks a random effect instead of the next one.
+    pub shuffle: bool,
+    /// Favourite effect ids. Next, previous and rotation cycle through these when there are any.
+    pub favorites: Vec<String>,
 }
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -187,6 +204,7 @@ impl Default for ServiceConfig {
             demo_devices: false,
             ram_lighting: false,
             fans: Default::default(),
+            playback: Default::default(),
         }
     }
 }
@@ -221,6 +239,12 @@ impl ServiceConfig {
             self.active_profile = self.profiles[0].id.clone();
             fixes.push("active profile missing: switched to first profile".into());
         }
+        self.playback.rotate_minutes = self.playback.rotate_minutes.min(24 * 60);
+        self.playback
+            .favorites
+            .retain(|f| !f.is_empty() && f.len() <= 160);
+        self.playback.favorites.dedup();
+        self.playback.favorites.truncate(200);
         let fans = std::mem::take(&mut self.fans);
         self.fans = fans
             .into_iter()
