@@ -10,7 +10,9 @@
 pub mod discovery;
 pub mod driver;
 pub mod drivers;
+pub mod pawnio;
 pub mod registry;
+pub mod smbus;
 pub mod transport;
 
 pub use driver::{Driver, HwError};
