@@ -24,10 +24,10 @@ use std::path::PathBuf;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const OFFICIAL_PLUGINS: &str =
-    "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Plugins/main/catalogue/plugins.json";
-pub const OFFICIAL_THEMES: &str = "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Themes/main/catalogue/themes.json";
-pub const REPORT_PLUGIN_URL: &str = "https://github.com/Domin-Studio/EmberSync-Plugins/issues/new";
-pub const REPORT_THEME_URL: &str = "https://github.com/Domin-Studio/EmberSync-Themes/issues/new";
+    "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Marketplace/main/plugins/catalogue.json";
+pub const OFFICIAL_THEMES: &str = "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Marketplace/main/themes/catalogue.json";
+pub const REPORT_PLUGIN_URL: &str = "https://github.com/Domin-Studio/EmberSync-Marketplace/issues/new";
+pub const REPORT_THEME_URL: &str = "https://github.com/Domin-Studio/EmberSync-Marketplace/issues/new";
 
 pub const ALLOWED_HOSTS: [&str; 6] = [
     "github.com",
@@ -281,7 +281,8 @@ impl Market {
                 .map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
                 .collect()
         };
-        format!("{base}?labels=report&title={}", enc(&format!("Report: {id} {version}")))
+        let label = if kind == CatalogueKind::Themes { "theme" } else { "plugin" };
+        format!("{base}?labels=report,{label}&title={}", enc(&format!("Report: {id} {version}")))
     }
 }
 

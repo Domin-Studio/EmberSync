@@ -72,23 +72,25 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let col = app.colors.clone();
     widgets::page_title(ui, &col, "Marketplace", "Community plugins and themes, hosted on GitHub. Free, no account needed.");
     ui.horizontal(|ui| {
-        for (t, ic, l) in [
-            (Tab::Plugins, icon::PUZZLE_PIECE, "Plugins"),
-            (Tab::Themes, icon::PALETTE, "Themes"),
-            (Tab::Installed, icon::STACK, "Installed"),
-            (Tab::Updates, icon::ARROWS_CLOCKWISE, "Updates"),
-            (Tab::Developer, icon::CODE, "Developer"),
-        ] {
-            if ui.selectable_label(app.market.tab == t, format!("{ic}  {l}")).clicked() {
-                app.market.tab = t;
-                app.market.detail = None;
-            }
+        let tabs = [Tab::Plugins, Tab::Themes, Tab::Installed, Tab::Updates, Tab::Developer];
+        let labels = [
+            format!("{}  Plugins", icon::PUZZLE_PIECE),
+            format!("{}  Themes", icon::PALETTE),
+            format!("{}  Installed", icon::STACK),
+            format!("{}  Updates", icon::ARROWS_CLOCKWISE),
+            format!("{}  Developer", icon::CODE),
+        ];
+        let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
+        let cur = tabs.iter().position(|t| *t == app.market.tab).unwrap_or(0);
+        if let Some(i) = crate::kit::segmented(ui, &col, &refs, cur) {
+            app.market.tab = tabs[i];
+            app.market.detail = None;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(format!("{}  Import theme…", icon::PALETTE)).clicked() {
+            if crate::kit::ghost(ui, &col, &format!("{}  Import theme…", icon::PALETTE)).clicked() {
                 sideload_theme(app);
             }
-            if ui.button(format!("{}  Import plugin…", icon::DOWNLOAD_SIMPLE)).clicked() {
+            if crate::kit::ghost(ui, &col, &format!("{}  Import plugin…", icon::DOWNLOAD_SIMPLE)).clicked() {
                 sideload_plugin(app);
             }
         });
@@ -195,6 +197,29 @@ fn browse(app: &mut App, ui: &mut egui::Ui, kind: CatalogueKind) {
                 Sort::Name => list.sort_by_key(|e| e.name.to_lowercase()),
                 Sort::Recent => list.sort_by(|a, b| b.release.published.cmp(&a.release.published)),
                 Sort::Stars => list.sort_by_key(|e| std::cmp::Reverse(e.stars.unwrap_or(0))),
+            }
+            if cat.entries.is_empty() {
+                let what = if kind == CatalogueKind::Plugins { "plugins" } else { "themes" };
+                crate::kit::card_frame(&col, false).inner_margin(28.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.vertical_centered(|ui| {
+                        crate::kit::icon_tile(ui, &col, if kind == CatalogueKind::Plugins { icon::PUZZLE_PIECE } else { icon::PALETTE }, 56.0, col.accent);
+                        ui.add_space(8.0);
+                        ui.label(crate::kit::h(format!("No community {what} yet"), 19.0, col.text));
+                        ui.label(RichText::new(format!("The marketplace is open — publish your {what} on GitHub and they'll appear here for everyone.")).color(col.muted));
+                        ui.add_space(10.0);
+                        ui.horizontal(|ui| {
+                            ui.add_space((ui.available_width() - 360.0).max(0.0) / 2.0);
+                            if crate::kit::primary(ui, &col, &format!("{}  How to make {what}", icon::BOOK_OPEN)).clicked() {
+                                crate::platform::open_url(&format!("https://github.com/Domin-Studio/EmberSync-Marketplace/blob/main/{what}/README.md"));
+                            }
+                            if crate::kit::ghost(ui, &col, &format!("{}  Developer tools", icon::CODE)).clicked() {
+                                app.market.tab = Tab::Developer;
+                            }
+                        });
+                    });
+                });
+                return;
             }
             if list.is_empty() {
                 ui.label(RichText::new("Nothing matches your search.").color(col.muted));
@@ -771,10 +796,11 @@ fn developer(app: &mut App, ui: &mut egui::Ui) {
             });
             ui.horizontal(|ui| {
                 for (label, url) in [
-                    ("Plugin development guide", "https://github.com/Domin-Studio/EmberSync/blob/main/docs/plugins/development.md"),
+                    ("How to make plugins", "https://github.com/Domin-Studio/EmberSync-Marketplace/blob/main/plugins/README.md"),
+                    ("How to make themes", "https://github.com/Domin-Studio/EmberSync-Marketplace/blob/main/themes/README.md"),
                     ("SDK reference", "https://github.com/Domin-Studio/EmberSync/blob/main/docs/plugins/sdk.md"),
                     ("Permissions", "https://github.com/Domin-Studio/EmberSync/blob/main/docs/plugins/permissions.md"),
-                    ("Submit to the marketplace", "https://github.com/Domin-Studio/EmberSync/blob/main/docs/marketplace/submission-guide.md"),
+                    ("Submit to the marketplace", "https://github.com/Domin-Studio/EmberSync-Marketplace#publish-and-submit"),
                 ] {
                     if ui.link(label).clicked() {
                         crate::platform::open_url(url);
