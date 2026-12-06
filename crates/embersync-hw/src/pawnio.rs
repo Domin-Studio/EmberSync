@@ -278,3 +278,10 @@ pub fn status() -> PawnIoStatus {
         Err(_) => PawnIoStatus::NotInstalled,
     }
 }
+
+/// Official PawnIO installer (signed edition) and its SHA-256 as published by GitHub.
+pub const INSTALLER_URL: &str =
+    "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
+pub const INSTALLER_SHA256: &str = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
+/// Scheduled task that starts the RAM helper with highest privileges at logon (and on demand).
+pub const HELPER_TASK: &str = r"EmberSync\RAM helper";

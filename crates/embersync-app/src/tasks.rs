@@ -16,7 +16,7 @@ pub enum Job {
     Image {
         url: String,
     },
-    PawnIoModule,
+    RamSetup,
 }
 
 pub enum Done {
@@ -38,7 +38,7 @@ pub enum Done {
         url: String,
         result: Result<eframe::egui::ColorImage, String>,
     },
-    PawnIoModule(Result<(), String>),
+    RamSetup(Result<std::path::PathBuf, String>),
 }
 
 pub struct Tasks {
@@ -73,7 +73,9 @@ impl Tasks {
                         let result = market.download_entry(&entry).map_err(|e| e.to_string());
                         Done::ThemePackage { entry, result }
                     }
-                    Job::PawnIoModule => Done::PawnIoModule(fetch_pawnio_module(&market)),
+                    Job::RamSetup => Done::RamSetup(
+                        fetch_pawnio_module(&market).and_then(|_| fetch_pawnio_installer(&market)),
+                    ),
                     Job::Image { url } => {
                         let result = market
                             .image(&url)
@@ -128,4 +130,21 @@ fn fetch_pawnio_module(market: &embersync_market::Market) -> Result<(), String> 
     let dir = embersync_core::paths::data_dir().join("pawnio");
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     std::fs::write(dir.join(SMBUS_MODULE), module).map_err(|e| e.to_string())
+}
+
+/// Download the official signed PawnIO installer (checksum-pinned). It is only ever *run* by the
+/// elevated helper, which verifies the checksum again on its own copy.
+fn fetch_pawnio_installer(market: &embersync_market::Market) -> Result<std::path::PathBuf, String> {
+    use embersync_hw::pawnio::{INSTALLER_SHA256, INSTALLER_URL};
+    let dir = embersync_core::paths::data_dir().join("pawnio");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let path = dir.join("PawnIO_setup.exe");
+    if embersync_hw::pawnio::status() != embersync_hw::pawnio::PawnIoStatus::NotInstalled {
+        return Ok(path); // already installed: the helper skips the installer
+    }
+    let bytes = market
+        .download_verified(INSTALLER_URL, INSTALLER_SHA256, 8 * 1024 * 1024)
+        .map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(path)
 }

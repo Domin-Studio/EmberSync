@@ -13,21 +13,51 @@ pub struct State {
     leds: u16,
     pub module_busy: bool,
     /// Set after launching the helper: rescan until the RAM appears (or 20 s pass).
-    ram_pending: Option<std::time::Instant>,
+    pub ram_pending: Option<std::time::Instant>,
     pawnio: Option<(std::time::Instant, embersync_hw::pawnio::PawnIoStatus)>,
+    detected: Option<Vec<String>>,
 }
 
 /// Guided setup for RAM lighting: PawnIO driver → verified module → elevated helper.
+/// Start the automatic one-time RAM setup (downloads are verified; then one admin prompt).
+pub fn begin_ram_setup(app: &mut App) {
+    if app.integrations.module_busy {
+        return;
+    }
+    app.integrations.module_busy = true;
+    app.toast("Setting up RAM lighting — Windows will ask for permission once.");
+    app.tasks().run(crate::tasks::Job::RamSetup);
+}
+
+/// Called when the background downloads for the RAM setup finish.
+pub fn ram_setup_downloaded(app: &mut App, r: Result<std::path::PathBuf, String>) {
+    app.integrations.module_busy = false;
+    match r {
+        Err(e) => app.toast_err(format!("RAM lighting setup failed: {e}")),
+        Ok(installer) => {
+            if crate::platform::start_smbus_setup(&installer) {
+                app.send(Request::SetRamLighting { enabled: true });
+                app.integrations.ram_pending = Some(std::time::Instant::now());
+                app.ui_cfg.ram_setup_declined = false;
+            } else {
+                app.ui_cfg.ram_setup_declined = true;
+                app.toast("RAM lighting skipped. You can set it up any time under Integrations.");
+            }
+            app.ui_cfg.save();
+        }
+    }
+}
+
+/// RAM lighting status panel.
 fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceState) {
     use crate::kit;
     use embersync_hw::pawnio::PawnIoStatus;
     let col = app.colors.clone();
-    // Re-check the driver at most every 5 s (cheap: one CreateFile call).
-    let refresh = app
+    if app
         .integrations
         .pawnio
-        .is_none_or(|(t, _)| t.elapsed().as_secs() >= 5);
-    if refresh {
+        .is_none_or(|(t, _)| t.elapsed().as_secs() >= 5)
+    {
         app.integrations.pawnio = Some((std::time::Instant::now(), embersync_hw::pawnio::status()));
     }
     let driver = app
@@ -35,10 +65,11 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
         .pawnio
         .map(|(_, s)| s)
         .unwrap_or(PawnIoStatus::NotInstalled);
-    let module = embersync_core::paths::data_dir()
-        .join("pawnio")
-        .join(embersync_hw::pawnio::SMBUS_MODULE)
-        .exists();
+    let detected = app
+        .integrations
+        .detected
+        .get_or_insert_with(embersync_hw::smbios::supported_rgb_ram)
+        .clone();
     let helper = crate::platform::smbus_helper_running();
     let sticks = st
         .devices
@@ -46,9 +77,9 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
         .filter(|d| d.info.driver == "crucial-ballistix")
         .count();
     if let Some(t) = app.integrations.ram_pending {
-        if sticks > 0 || t.elapsed().as_secs() > 20 {
+        if sticks > 0 || t.elapsed().as_secs() > 60 {
             app.integrations.ram_pending = None;
-        } else if helper && t.elapsed().as_millis() % 2000 < 40 {
+        } else if helper && t.elapsed().as_millis() % 3000 < 40 {
             app.send(Request::Rescan);
         }
     }
@@ -61,9 +92,17 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
                     ui.label(kit::h("Memory (RAM) lighting", 17.0, col.text));
                     widgets::badge(ui, "Experimental", col.warning);
                 });
-                ui.label(RichText::new("Crucial Ballistix RGB · uses the signed PawnIO driver for SMBus access").size(12.5).color(col.muted));
+                let sub = if detected.is_empty() {
+                    "No supported RGB memory detected (Crucial Ballistix RGB is supported)".to_string()
+                } else {
+                    format!("Detected {} × {}", detected.len(), detected[0].split('.').next().unwrap_or(""))
+                };
+                ui.label(RichText::new(sub).size(12.5).color(col.muted));
             });
         });
+        if detected.is_empty() {
+            return;
+        }
         ui.add_space(10.0);
         let step = |ui: &mut egui::Ui, done: bool, text: &str| {
             ui.horizontal(|ui| {
@@ -72,46 +111,29 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
                 ui.label(RichText::new(text).color(if done { col.text } else { col.muted }));
             });
         };
-        step(ui, driver != PawnIoStatus::NotInstalled, "PawnIO driver installed");
-        if driver == PawnIoStatus::NotInstalled && kit::ghost(ui, &col, &format!("{}  Get PawnIO (pawnio.eu)", icon::ARROW_SQUARE_OUT)).clicked() {
-            crate::platform::open_url("https://pawnio.eu/");
-        }
-        step(ui, module, "SMBus module downloaded from PawnIO's GitHub releases and checksum-verified");
-        if !module {
-            let label = if app.integrations.module_busy { "Downloading…" } else { "Download module" };
-            if kit::ghost(ui, &col, &format!("{}  {label}", icon::DOWNLOAD_SIMPLE)).clicked() && !app.integrations.module_busy {
-                app.integrations.module_busy = true;
-                app.tasks().run(crate::tasks::Job::PawnIoModule);
-            }
-        }
-        step(ui, helper, "RAM helper running (needs administrator approval once per session)");
-        step(ui, sticks > 0, &format!("RAM found: {sticks} stick(s)"));
+        step(ui, driver != PawnIoStatus::NotInstalled, "Hardware access driver (signed PawnIO) ready");
+        step(ui, helper, "RAM helper running");
+        step(ui, sticks > 0, &format!("{sticks} of {} sticks under EmberSync control", detected.len()));
         ui.add_space(8.0);
         ui.horizontal(|ui| {
-            let ready = driver != PawnIoStatus::NotInstalled && module;
-            if st.ram_lighting && helper {
+            if app.integrations.module_busy || app.integrations.ram_pending.is_some() {
+                ui.spinner();
+                ui.label(RichText::new("Setting up…").color(col.muted));
+            } else if st.ram_lighting && sticks > 0 {
                 if kit::ghost(ui, &col, "Turn off RAM lighting").clicked() {
                     app.send(Request::SetRamLighting { enabled: false });
                 }
-            } else if !ready {
-                ui.add_enabled(false, egui::Button::new(format!("{}  Enable RAM lighting", icon::LIGHTNING)));
-            } else if kit::primary(ui, &col, &format!("{}  Enable RAM lighting", icon::LIGHTNING)).clicked() {
-                if crate::platform::start_smbus_helper() {
-                    app.send(Request::SetRamLighting { enabled: true });
-                    app.integrations.ram_pending = Some(std::time::Instant::now());
-                } else {
-                    app.toast_err("The RAM helper wasn't started (administrator approval declined?)");
-                }
-            }
-            if app.integrations.ram_pending.is_some() {
-                ui.spinner();
-                ui.label(RichText::new("Looking for your RAM…").color(col.muted));
+            } else if kit::primary(ui, &col, &format!("{}  Set up RAM lighting", icon::LIGHTNING)).clicked() {
+                begin_ram_setup(app);
             }
         });
         ui.label(
-            RichText::new("Safety: the helper identifies controllers with reads only, never writes to the memory's SPD chip, and shares the SMBus lock other hardware tools use.")
-                .size(11.5)
-                .color(col.muted),
+            RichText::new(
+                "One-time setup: EmberSync installs the signed PawnIO driver and starts its RAM helper automatically from then on. \
+                 Windows asks for permission once. The helper only talks to identified RGB controllers and never writes to the memory's SPD chip.",
+            )
+            .size(11.5)
+            .color(col.muted),
         );
     });
     ui.add_space(10.0);

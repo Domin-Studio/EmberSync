@@ -667,6 +667,7 @@ version = "0.1.0"
 dependencies = [
  "embersync-core",
  "embersync-engine",
+ "embersync-hw",
  "embersync-plugin",
  "tracing",
  "tracing-subscriber",
@@ -679,6 +680,7 @@ version = "0.1.0"
 dependencies = [
  "embersync-core",
  "embersync-hw",
+ "sha2",
  "tracing",
  "tracing-subscriber",
  "windows",

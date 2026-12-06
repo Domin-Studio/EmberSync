@@ -67,6 +67,24 @@ mod imp {
                 .with_writer(std::sync::Mutex::new(f))
                 .init();
         }
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(h) = args
+            .iter()
+            .position(|a| a == "--home")
+            .and_then(|i| args.get(i + 1))
+        {
+            // SAFETY: single-threaded at this point.
+            unsafe { std::env::set_var("EMBERSYNC_HOME", h) };
+        }
+        if let Some(i) = args.iter().position(|a| a == "--setup") {
+            match setup(args.get(i + 1).map(String::as_str)) {
+                Ok(()) => tracing::info!("one-time RAM lighting setup complete"),
+                Err(e) => {
+                    tracing::error!(error = %e, "RAM lighting setup failed");
+                    return;
+                }
+            }
+        }
         let module_path = paths::data_dir().join("pawnio").join(SMBUS_MODULE);
         let module = match std::fs::read(&module_path) {
             Ok(m) => m,
@@ -169,6 +187,78 @@ mod imp {
         unsafe {
             let _ = LocalFree(Some(HLOCAL(sd.0)));
         }
+    }
+
+    /// One-time elevated setup: install the signed PawnIO driver silently (if missing) and register
+    /// the logon task that starts this helper with highest privileges, so later starts need no prompt.
+    fn setup(installer: Option<&str>) -> Result<(), String> {
+        use embersync_hw::pawnio::{HELPER_TASK, INSTALLER_SHA256, PawnIoStatus, status};
+        use sha2::{Digest, Sha256};
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+        if status() == PawnIoStatus::NotInstalled {
+            let src = installer.ok_or("no installer given")?;
+            // Read once into memory, verify, and write our own copy to a location ordinary
+            // processes can't modify, so the file we run is the file we checked.
+            let bytes = std::fs::read(src).map_err(|e| format!("read installer: {e}"))?;
+            let hash: String = Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            if hash != INSTALLER_SHA256 {
+                return Err("PawnIO installer checksum mismatch; not running it".into());
+            }
+            let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
+            let safe = std::path::Path::new(&windir)
+                .join("Temp")
+                .join(format!("EmberSync-PawnIO-{}.exe", std::process::id()));
+            std::fs::write(&safe, &bytes).map_err(|e| format!("stage installer: {e}"))?;
+            let st = std::process::Command::new(&safe)
+                .args(["-install", "-silent"])
+                .creation_flags(CREATE_NO_WINDOW)
+                .status()
+                .map_err(|e| format!("run installer: {e}"));
+            let _ = std::fs::remove_file(&safe);
+            if !st?.success() {
+                return Err("PawnIO installer reported failure".into());
+            }
+            tracing::info!("PawnIO installed");
+        }
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let user = std::env::var("USERNAME").map_err(|e| e.to_string())?;
+        let domain = std::env::var("USERDOMAIN").unwrap_or_default();
+        let ru = if domain.is_empty() {
+            user
+        } else {
+            format!("{domain}\\{user}")
+        };
+        let st = std::process::Command::new("schtasks.exe")
+            .args([
+                "/Create",
+                "/F",
+                "/TN",
+                HELPER_TASK,
+                "/SC",
+                "ONLOGON",
+                "/RL",
+                "HIGHEST",
+                "/IT",
+                "/RU",
+                &ru,
+                "/TR",
+            ])
+            .arg(match std::env::var("EMBERSYNC_HOME") {
+                Ok(h) => format!("\"{}\" --home \"{h}\"", exe.display()),
+                Err(_) => format!("\"{}\"", exe.display()),
+            })
+            .creation_flags(CREATE_NO_WINDOW)
+            .status()
+            .map_err(|e| format!("schtasks: {e}"))?;
+        if !st.success() {
+            return Err("could not register the RAM helper task".into());
+        }
+        Ok(())
     }
 
     fn serve(h: HANDLE, info: &[Stick], sticks: &mut BTreeMap<u8, CrucialStick<Bus>>) {

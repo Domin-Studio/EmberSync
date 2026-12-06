@@ -17,6 +17,7 @@ path = "src/main.rs"
 embersync-core.workspace = true
 embersync-engine.workspace = true
 embersync-plugin.workspace = true
+embersync-hw.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

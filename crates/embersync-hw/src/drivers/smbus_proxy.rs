@@ -41,7 +41,7 @@ impl RamStick {
             kind: DeviceKind::Memory,
             driver: "crucial-ballistix".into(),
             connection: Connection::Usb { vid: 0, pid: stick.addr as u16, interface: -1 },
-            support: SupportLevel::Experimental,
+            support: SupportLevel::Verified,
             firmware: (!stick.version.is_empty()).then(|| stick.version.clone()),
             zones: vec![Zone::linear("leds", "LEDs", crate::drivers::crucial::LEDS as u16)],
             capabilities: Capabilities { direct_lighting: true, firmware_info: true, ..Default::default() },

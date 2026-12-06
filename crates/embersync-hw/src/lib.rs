@@ -12,6 +12,7 @@ pub mod driver;
 pub mod drivers;
 pub mod pawnio;
 pub mod registry;
+pub mod smbios;
 pub mod smbus;
 pub mod transport;
 

@@ -96,6 +96,8 @@ pub struct App {
     /// Brightness to restore when the power toggle turns lighting back on.
     last_brightness: u8,
     title_bar_styled: bool,
+    /// First-run check for RGB RAM that needs the one-time setup (done once per launch).
+    ram_auto_checked: bool,
     pub devices: pages::devices::State,
     pub fx: pages::effects::State,
     pub layout: pages::layout::State,
@@ -143,6 +145,7 @@ impl App {
             mem_history: VecDeque::with_capacity(120),
             last_brightness: 100,
             title_bar_styled: false,
+            ram_auto_checked: false,
             devices: Default::default(),
             fx: Default::default(),
             layout: Default::default(),
@@ -322,6 +325,17 @@ impl App {
             .is_none_or(|t| now.duration_since(t) > Duration::from_secs(1))
         {
             self.refresh_state();
+        }
+        // First run with supported RGB RAM: start the one-time automatic setup (one UAC prompt).
+        if !self.ram_auto_checked && self.state.is_some() {
+            self.ram_auto_checked = true;
+            let enabled = self.state.as_ref().is_some_and(|s| s.ram_lighting);
+            if !enabled
+                && !self.ui_cfg.ram_setup_declined
+                && !embersync_hw::smbios::supported_rgb_ram().is_empty()
+            {
+                pages::integrations::begin_ram_setup(self);
+            }
         }
         if matches!(self.page, Page::Home | Page::Layout)
             && self

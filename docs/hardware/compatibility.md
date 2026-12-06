@@ -41,8 +41,8 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 
 | Manufacturer | Model | Bus | Features | Status | Notes |
 |---|---|---|---|---|---|
-| Crucial | Ballistix RGB DDR4 (BL8G32C16U4WL) | SMBus via PawnIO (elevated helper) | 🧪 8-LED direct colour per stick | 🧪 Experimental — awaiting hardware test | Implemented: read-only identification, Micron confirmation, direct colour planes, SPD write-protection; PawnIO module download verified. Needs PawnIO installed on the test PC before it can be verified. |
-| Corsair, G.Skill, Kingston, TeamGroup, ADATA | RGB DDR4/DDR5 | SMBus | — | ⛔ Not supported yet | Same limitation. |
+| Crucial | Ballistix RGB DDR4 (BL8G32C16U4WL) | SMBus via PawnIO (elevated helper) | ✅ 8-LED direct colour per stick · ✅ Controller identification + firmware date · ✅ Automatic setup (driver + logon task, one admin prompt) | ✅ Verified | Verified 2026-12-06 on 4 sticks (SMBus 0x39, 0x3A, 0x21, 0x23). Detected from SMBIOS part numbers before any driver is installed. SPD addresses are write-protected in code. Each stick write takes ~7 ms. |
+| Corsair, G.Skill, Kingston, TeamGroup, ADATA | RGB DDR4/DDR5 | SMBus via PawnIO | — | 🔜 Planned | The PawnIO path now exists; each controller family needs its own protocol and verification. |
 
 ## Keyboards
 

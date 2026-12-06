@@ -45,7 +45,13 @@ fn init_logging() {
     }));
 }
 
-fn engine_thread(rx: Receiver<Cmd>, cfg: ServiceConfig, warnings: Vec<String>) {
+fn engine_thread(
+    rx: Receiver<Cmd>,
+    tx: std::sync::mpsc::Sender<Cmd>,
+    cfg: ServiceConfig,
+    warnings: Vec<String>,
+) {
+    let ram_lighting = cfg.ram_lighting;
     let host = embersync_plugin::host::WasmPluginHost::new(paths::plugins_dir());
     // `--no-hardware`: run without touching USB devices (demo/network devices only).
     let hardware = !std::env::args().any(|a| a == "--no-hardware");
@@ -55,6 +61,9 @@ fn engine_thread(rx: Receiver<Cmd>, cfg: ServiceConfig, warnings: Vec<String>) {
         tracing::warn!("{w}");
     }
     engine.scan();
+    if ram_lighting {
+        start_ram_helper(tx.clone());
+    }
     let cfg_path = paths::service_config();
     let mut pending: Option<(ServiceConfig, Instant)> = None;
     loop {
@@ -128,7 +137,10 @@ fn main() {
     let (tx, rx) = std::sync::mpsc::channel::<Cmd>();
     let engine = std::thread::Builder::new()
         .name("engine".into())
-        .spawn(move || engine_thread(rx, cfg, warnings))
+        .spawn({
+            let tx = tx.clone();
+            move || engine_thread(rx, tx, cfg, warnings)
+        })
         .expect("spawn engine");
     ipc_server::spawn(tx.clone());
     let launch_ui =
@@ -137,4 +149,35 @@ fn main() {
     let _ = tx.send(Cmd::Quit);
     let _ = engine.join();
     tracing::info!("EmberSync service stopped");
+}
+
+/// Start the elevated RAM helper through its scheduled task (registered once during setup, so no
+/// prompt), then trigger a rescan once it has had time to identify the RAM.
+fn start_ram_helper(tx: std::sync::mpsc::Sender<Cmd>) {
+    use std::os::windows::process::CommandExt;
+    let _ = std::thread::Builder::new()
+        .name("ram-helper".into())
+        .spawn(move || {
+            let running = std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(embersync_core::ipc::smbus::pipe_name())
+                .is_ok();
+            if !running {
+                let r = std::process::Command::new("schtasks.exe")
+                    .args(["/Run", "/TN", embersync_hw::pawnio::HELPER_TASK])
+                    .creation_flags(0x0800_0000)
+                    .status();
+                tracing::info!(
+                    ok = r.as_ref().is_ok_and(|s| s.success()),
+                    "started RAM helper task"
+                );
+            }
+            for _ in 0..5 {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                if tx.send(Cmd::Scan).is_err() {
+                    return;
+                }
+            }
+        });
 }

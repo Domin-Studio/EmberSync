@@ -156,18 +156,24 @@ pub fn style_title_bar(
     }
 }
 
-/// Start the RAM helper with administrator rights (Windows shows a UAC prompt).
-pub fn start_smbus_helper() -> bool {
+/// One-time RAM setup: start the helper with administrator rights (the single UAC prompt). It
+/// installs PawnIO if needed, registers its logon task, then keeps running as the RAM helper.
+pub fn start_smbus_setup(installer: &std::path::Path) -> bool {
     let Ok(exe) = std::env::current_exe() else {
         return false;
     };
     let helper = HSTRING::from(exe.with_file_name("embersync-smbus.exe").display().to_string());
+    let mut args = format!("--setup \"{}\"", installer.display());
+    if let Ok(h) = std::env::var("EMBERSYNC_HOME") {
+        args.push_str(&format!(" --home \"{h}\""));
+    }
+    let args = HSTRING::from(args);
     let r = unsafe {
         ShellExecuteW(
             None,
             w!("runas"),
             &helper,
-            PCWSTR::null(),
+            &args,
             PCWSTR::null(),
             windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
         )

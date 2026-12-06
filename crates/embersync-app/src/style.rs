@@ -13,6 +13,8 @@ use std::sync::Arc;
 pub struct UiConfig {
     pub theme: String,
     pub reduce_motion: bool,
+    /// The user declined the one-time RAM lighting setup prompt; don't ask again automatically.
+    pub ram_setup_declined: bool,
 }
 
 impl Default for UiConfig {
@@ -20,6 +22,7 @@ impl Default for UiConfig {
         Self {
             theme: embersync_theme::DEFAULT_THEME.into(),
             reduce_motion: false,
+            ram_setup_declined: false,
         }
     }
 }
