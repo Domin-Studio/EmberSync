@@ -168,6 +168,14 @@ pub fn start_smbus_setup(installer: &std::path::Path) -> bool {
         args.push_str(&format!(" --home \"{h}\""));
     }
     let args = HSTRING::from(args);
+    // Runs on the background task thread (so the window stays responsive while the UAC prompt is
+    // open); shell launches want COM initialised on the calling thread.
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        );
+    }
     let r = unsafe {
         ShellExecuteW(
             None,

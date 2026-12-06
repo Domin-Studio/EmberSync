@@ -34,8 +34,7 @@ start it and everything is just there.
 | 2 | **Move from the test config to the real one** and run EmberSync as the daily driver for a week | Real-world bugs only show up in daily use | S |
 | 3 | **24-hour soak test** (`embersync-ctl stats 86400`) — memory trend, handle count, device reconnects | Prove "no leaks, safe to run forever" | S |
 | 4 | **RAM refresh setting** (Smooth 10 fps / Eco 4 fps / Static only) and one helper call per frame for all sticks. Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
-| 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
-| 6 | **Finish the UI restyle** — Profiles, Settings, Integrations onto the new kit (Layout was rebuilt 2026-12-06: desk canvas, snapping, resize handles, auto-arrange) | Consistent, premium feel everywhere | M |
+| 6 | **UI consistency pass** — Devices and Marketplace details onto the newest kit; keyboard navigation everywhere (Layout, Profiles, Settings, Integrations and Cooling were rebuilt 2026-12-06) | Premium feel everywhere | S |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
 | 8 | **Fan curve editor** — drag curve points (presets work today), pick the temperature source per fan | Fine-grained control | S |
 
@@ -99,7 +98,6 @@ Priority = protocol is documented × we can test it.
 
 | Issue | Impact | Plan |
 |---|---|---|
-| UI freezes while the UAC prompt is open | Cosmetic, one-time | Move the elevated launch to a background thread (§2.5) |
 | RAM writes are serial, 4 × ~7 ms | Animated RAM effects capped near 30 fps | Batch request (§2.4) |
 | UI memory ~100 MB WS / ~180 MB private | Only while the window is open | Lighter renderer (§3) |
 | Razer Cynosa Lite polling rate unavailable | Setting hidden | Investigate the Windows-side query; maybe a different command class |

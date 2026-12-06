@@ -40,7 +40,9 @@ pub enum Done {
         url: String,
         result: Result<eframe::egui::ColorImage, String>,
     },
-    RamSetup(Result<std::path::PathBuf, String>),
+    /// Downloads verified, then the one-time setup was launched: `true` if the user approved the
+    /// Windows prompt. Runs on the task thread so the UI never freezes behind the prompt.
+    RamSetup(Result<bool, String>),
     SensorModules(Result<(), String>),
 }
 
@@ -77,7 +79,9 @@ impl Tasks {
                         Done::ThemePackage { entry, result }
                     }
                     Job::RamSetup => Done::RamSetup(
-                        fetch_pawnio_module(&market).and_then(|_| fetch_pawnio_installer(&market)),
+                        fetch_pawnio_module(&market)
+                            .and_then(|_| fetch_pawnio_installer(&market))
+                            .map(|installer| crate::platform::start_smbus_setup(&installer)),
                     ),
                     Job::SensorModules => Done::SensorModules(fetch_pawnio_module(&market)),
                     Job::Image { url } => {

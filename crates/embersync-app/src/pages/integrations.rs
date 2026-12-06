@@ -30,13 +30,13 @@ pub fn begin_ram_setup(app: &mut App) {
     app.tasks().run(crate::tasks::Job::RamSetup);
 }
 
-/// Called when the background downloads for the RAM setup finish.
-pub fn ram_setup_downloaded(app: &mut App, r: Result<std::path::PathBuf, String>) {
+/// Called when the background RAM setup finishes (downloads verified, admin prompt answered).
+pub fn ram_setup_downloaded(app: &mut App, r: Result<bool, String>) {
     app.integrations.module_busy = false;
     match r {
         Err(e) => app.toast_err(format!("RAM lighting setup failed: {e}")),
-        Ok(installer) => {
-            if crate::platform::start_smbus_setup(&installer) {
+        Ok(approved) => {
+            if approved {
                 app.send(Request::SetRamLighting { enabled: true });
                 app.integrations.ram_pending = Some(std::time::Instant::now());
                 app.ui_cfg.ram_setup_declined = false;
