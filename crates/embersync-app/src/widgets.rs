@@ -1,0 +1,342 @@
+//! Reusable widgets: cards, badges, nav items, setting editors, effect-parameter editors.
+
+use crate::style::{Colors, c};
+use eframe::egui::{self, Color32, RichText, Sense, Stroke, Ui, vec2};
+use embersync_core::Rgb;
+use embersync_core::device::SupportLevel;
+use embersync_core::effect::{ParamDescriptor, ParamKind, ParamValue};
+use embersync_core::settings::{DpiStages, SettingDescriptor, SettingKind, SettingValue};
+
+pub fn rgb32(c: Rgb) -> Color32 {
+    Color32::from_rgb(c.r, c.g, c.b)
+}
+
+pub fn logo(ui: &mut Ui, size: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
+    let p = ui.painter();
+    let center = rect.center();
+    let n = 36;
+    for i in 0..n {
+        let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
+        let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
+        let col = embersync_core::color::sample_palette(
+            &[Rgb::EMBER_CYAN, Rgb::EMBER_PURPLE, Rgb::EMBER_MAGENTA, Rgb::EMBER_CYAN],
+            i as f32 / n as f32,
+            false,
+        );
+        let r = size * 0.42;
+        p.line_segment(
+            [center + vec2(a0.cos(), a0.sin()) * r, center + vec2(a1.cos(), a1.sin()) * r],
+            Stroke::new(size * 0.12, rgb32(col)),
+        );
+    }
+    p.circle_filled(center, size * 0.14, Color32::from_rgb(0xFF, 0x8A, 0x3D));
+}
+
+pub fn nav_item(ui: &mut Ui, col: &Colors, ic: &str, label: &str, selected: bool) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    let p = ui.painter();
+    let inner = rect.shrink2(vec2(10.0, 2.0));
+    if selected {
+        p.rect_filled(inner, col.radius, col.surface_alt);
+        let bar = egui::Rect::from_min_size(inner.min, vec2(3.0, inner.height()));
+        if col.gradient {
+            paint_vertical_gradient_rect(p, bar, col.accent, col.accent3);
+        } else {
+            p.rect_filled(bar, 1.0, col.accent);
+        }
+    } else if resp.hovered() {
+        p.rect_filled(inner, col.radius, col.surface);
+    }
+    let text_col = if selected { col.text } else { col.muted };
+    p.text(inner.left_center() + vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, ic, egui::FontId::proportional(18.0), if selected { col.accent } else { text_col });
+    p.text(inner.left_center() + vec2(42.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(14.5), text_col);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+pub fn paint_vertical_gradient_rect(p: &egui::Painter, rect: egui::Rect, top: Color32, bottom: Color32) {
+    let mut mesh = egui::Mesh::default();
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 3, 2);
+    p.add(egui::Shape::mesh(mesh));
+}
+
+pub fn paint_vertical_gradient(ui: &Ui, rect: egui::Rect, top: Color32, bottom: Color32) {
+    paint_vertical_gradient_rect(ui.painter(), rect, top, bottom);
+}
+
+pub fn accent_strip(ui: &mut Ui, col: &Colors, width: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 3.0), Sense::hover());
+    let mut mesh = egui::Mesh::default();
+    let stops = [col.accent, col.accent2, col.accent3];
+    for (i, s) in stops.iter().enumerate() {
+        let x = rect.left() + rect.width() * i as f32 / 2.0;
+        mesh.colored_vertex(egui::pos2(x, rect.top()), *s);
+        mesh.colored_vertex(egui::pos2(x, rect.bottom()), *s);
+    }
+    for i in 0..2u32 {
+        let b = i * 2;
+        mesh.add_triangle(b, b + 1, b + 2);
+        mesh.add_triangle(b + 1, b + 3, b + 2);
+    }
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
+pub fn page_title(ui: &mut Ui, col: &Colors, title: &str, subtitle: &str) {
+    ui.label(RichText::new(title).size(26.0).strong().color(col.text));
+    if !subtitle.is_empty() {
+        ui.label(RichText::new(subtitle).color(col.muted));
+    }
+    ui.add_space(4.0);
+    if col.gradient {
+        accent_strip(ui, col, 64.0);
+    }
+    ui.add_space(14.0);
+}
+
+pub fn card<R>(ui: &mut Ui, col: &Colors, add: impl FnOnce(&mut Ui) -> R) -> R {
+    egui::Frame::new()
+        .fill(col.surface)
+        .stroke(Stroke::new(1.0, col.border))
+        .corner_radius(col.radius.saturating_add(2))
+        .inner_margin(16.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            add(ui)
+        })
+        .inner
+}
+
+pub fn section(ui: &mut Ui, col: &Colors, text: &str) {
+    ui.add_space(6.0);
+    ui.label(RichText::new(text.to_uppercase()).size(11.5).strong().color(col.muted));
+    ui.add_space(2.0);
+}
+
+pub fn badge(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
+    egui::Frame::new()
+        .fill(color.gamma_multiply(0.18))
+        .stroke(Stroke::new(1.0, color.gamma_multiply(0.7)))
+        .corner_radius(10)
+        .inner_margin(egui::Margin::symmetric(8, 2))
+        .show(ui, |ui| {
+            ui.label(RichText::new(text).size(11.5).color(color));
+        })
+        .response
+}
+
+pub fn support_badge(ui: &mut Ui, col: &Colors, s: SupportLevel) {
+    let color = match s {
+        SupportLevel::Verified => col.success,
+        SupportLevel::Experimental => col.warning,
+        SupportLevel::Simulated => col.muted,
+        SupportLevel::Community => col.accent2,
+    };
+    let _ = badge(ui, s.label(), color).on_hover_text(match s {
+        SupportLevel::Verified => "Tested by the EmberSync team on this exact hardware.",
+        SupportLevel::Experimental => "Implemented from protocol research, not yet tested on physical hardware.",
+        SupportLevel::Simulated => "A virtual device for trying EmberSync without hardware.",
+        SupportLevel::Community => "Provided by a community plugin.",
+    });
+}
+
+
+pub fn stat(ui: &mut Ui, col: &Colors, label: &str, value: String) {
+    ui.vertical(|ui| {
+        ui.label(RichText::new(label).size(11.5).color(col.muted));
+        ui.label(RichText::new(value).size(20.0).strong().color(col.text));
+    });
+}
+
+pub fn color_button(ui: &mut Ui, color: &mut Rgb) -> bool {
+    let mut arr = [color.r, color.g, color.b];
+    let changed = ui.color_edit_button_srgb(&mut arr).changed();
+    if changed {
+        *color = Rgb::new(arr[0], arr[1], arr[2]);
+    }
+    changed
+}
+
+/// Editor for one effect parameter. Returns true if the value changed.
+pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut ParamValue) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.add_sized([150.0, 20.0], egui::Label::new(RichText::new(&d.label).color(col.text)));
+        match (&d.kind, &mut *v) {
+            (ParamKind::Float { min, max, .. }, ParamValue::Float(f)) => {
+                changed = ui.add(egui::Slider::new(f, *min..=*max).max_decimals(2)).changed();
+            }
+            (ParamKind::Bool, ParamValue::Bool(b)) => changed = ui.checkbox(b, "").changed(),
+            (ParamKind::Color, ParamValue::Color(c)) => changed = color_button(ui, c),
+            (ParamKind::Choice { options }, ParamValue::Choice(cur)) => {
+                let label = options.iter().find(|(k, _)| k == cur).map(|(_, l)| l.clone()).unwrap_or_else(|| cur.clone());
+                egui::ComboBox::from_id_salt(&d.key).selected_text(label).show_ui(ui, |ui| {
+                    for (k, l) in options {
+                        if ui.selectable_label(cur == k, l).clicked() {
+                            *cur = k.clone();
+                            changed = true;
+                        }
+                    }
+                });
+            }
+            (ParamKind::Palette { max_colors }, ParamValue::Palette(p)) => {
+                let mut remove = None;
+                for (i, c) in p.iter_mut().enumerate() {
+                    if color_button(ui, c) {
+                        changed = true;
+                    }
+                    if ui.small_button("×").on_hover_text("Remove colour").clicked() && i > 0 {
+                        remove = Some(i);
+                    }
+                }
+                if let Some(i) = remove {
+                    p.remove(i);
+                    changed = true;
+                }
+                if p.len() < *max_colors as usize && ui.small_button("+").on_hover_text("Add colour").clicked() {
+                    p.push(*p.last().unwrap_or(&Rgb::WHITE));
+                    changed = true;
+                }
+            }
+            _ => {
+                ui.label(RichText::new("(invalid value — using default)").color(col.warning));
+                *v = d.default.clone();
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+
+/// Editor for one device setting. Returns a value to apply when the user commits a change.
+pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current: Option<&SettingValue>, scratch: &mut Option<SettingValue>) -> Option<SettingValue> {
+    let mut apply = None;
+    ui.horizontal(|ui| {
+        ui.add_sized([170.0, 22.0], egui::Label::new(RichText::new(&d.label).color(col.text)))
+            .on_hover_text(if d.help.is_empty() { &d.label } else { &d.help });
+        match &d.kind {
+            SettingKind::Status => {
+                let text = match current {
+                    Some(SettingValue::Int(i)) if d.key.contains("battery") => format!("{i}%"),
+                    Some(SettingValue::Int(i)) => i.to_string(),
+                    Some(SettingValue::Bool(b)) => if *b { "Yes" } else { "No" }.to_string(),
+                    Some(SettingValue::Text(t)) => t.clone(),
+                    Some(other) => format!("{other:?}"),
+                    None => "Unknown".into(),
+                };
+                ui.label(RichText::new(text).strong().color(col.text));
+            }
+            SettingKind::Toggle => {
+                let mut b = matches!(current, Some(SettingValue::Bool(true)));
+                if ui.checkbox(&mut b, "").changed() {
+                    apply = Some(SettingValue::Bool(b));
+                }
+            }
+            SettingKind::Range { min, max, step, unit } => {
+                let cur = match (scratch.as_ref(), current) {
+                    (Some(SettingValue::Int(i)), _) | (None, Some(SettingValue::Int(i))) => *i,
+                    _ => *min,
+                };
+                let mut v = cur;
+                let r = ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step as f64).suffix(format!(" {unit}")));
+                if r.changed() {
+                    *scratch = Some(SettingValue::Int(v));
+                }
+                if r.drag_stopped() || (r.changed() && !r.dragged()) {
+                    apply = Some(SettingValue::Int(v));
+                    *scratch = None;
+                }
+                if current.is_none() && scratch.is_none() {
+                    ui.label(RichText::new("not set").size(11.5).color(col.muted));
+                }
+            }
+            SettingKind::Choice { options } => {
+                let cur = match current {
+                    Some(SettingValue::Int(i)) => options.iter().find(|o| o.value == *i).map(|o| o.label.clone()),
+                    _ => None,
+                };
+                egui::ComboBox::from_id_salt(&d.key).selected_text(cur.unwrap_or_else(|| "Not set".into())).show_ui(ui, |ui| {
+                    for o in options {
+                        if ui.selectable_label(matches!(current, Some(SettingValue::Int(i)) if *i == o.value), &o.label).clicked() {
+                            apply = Some(SettingValue::Int(o.value));
+                        }
+                    }
+                });
+            }
+            SettingKind::Color => {
+                let mut cval = match current {
+                    Some(SettingValue::Color(c)) => *c,
+                    _ => Rgb::WHITE,
+                };
+                if color_button(ui, &mut cval) {
+                    apply = Some(SettingValue::Color(cval));
+                }
+            }
+            SettingKind::Action { button } => {
+                if ui.button(button).clicked() {
+                    apply = Some(SettingValue::Bool(true));
+                }
+            }
+            SettingKind::DpiStages { min, max, step, max_stages } => {
+                let mut d_val = match (scratch.as_ref(), current) {
+                    (Some(SettingValue::DpiStages(d)), _) | (None, Some(SettingValue::DpiStages(d))) => d.clone(),
+                    _ => DpiStages { stages: vec![400, 800, 1600], active: 1 },
+                };
+                ui.vertical(|ui| {
+                    let mut changed = false;
+                    let mut remove = None;
+                    for (i, s) in d_val.stages.iter_mut().enumerate() {
+                        ui.horizontal(|ui| {
+                            if ui.radio(d_val.active as usize == i, "").on_hover_text("Active stage").clicked() {
+                                d_val.active = i as u8;
+                                changed = true;
+                            }
+                            let mut v = *s;
+                            let r = ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step as f64).suffix(" DPI"));
+                            if r.changed() {
+                                *s = v;
+                                changed = true;
+                            }
+                            if ui.small_button("×").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    }
+                    if let Some(i) = remove {
+                        if d_val.stages.len() > 1 {
+                            d_val.stages.remove(i);
+                            d_val.active = d_val.active.min(d_val.stages.len() as u8 - 1);
+                            changed = true;
+                        }
+                    }
+                    ui.horizontal(|ui| {
+                        if d_val.stages.len() < *max_stages as usize && ui.button("+ Add stage").clicked() {
+                            let next = (d_val.stages.last().copied().unwrap_or(800) * 2).min(*max);
+                            d_val.stages.push(next);
+                            changed = true;
+                        }
+                        if changed {
+                            *scratch = Some(SettingValue::DpiStages(d_val.clone()));
+                        }
+                        if scratch.is_some() && ui.button(RichText::new("Apply DPI").strong()).clicked() {
+                            apply = Some(SettingValue::DpiStages(d_val.clone()));
+                            *scratch = None;
+                        }
+                        if current.is_none() && scratch.is_none() {
+                            ui.label(RichText::new("Current DPI can't be read from this mouse; set it here.").size(11.5).color(col.muted));
+                        }
+                    });
+                });
+            }
+        }
+        if d.stored_on_device && !matches!(d.kind, SettingKind::Status | SettingKind::Action { .. }) {
+            ui.label(RichText::new("on-device").size(10.5).color(c(embersync_core::Rgb::new(120, 120, 140))))
+                .on_hover_text("The device remembers this after you use “Save to device”, where available.");
+        }
+    });
+    apply
+}
