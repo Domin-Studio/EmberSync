@@ -704,6 +704,8 @@ impl Engine {
                             }),
                         values: s.values.clone(),
                         last_error: s.driver.last_error().or_else(|| s.last_error.clone()),
+                        write_us: s.driver.write_us(),
+                        writes: s.driver.writes(),
                         info,
                     }
                 })

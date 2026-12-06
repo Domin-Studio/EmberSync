@@ -17,6 +17,8 @@ pub struct UiConfig {
     pub ram_setup_declined: bool,
     /// Sidebar shows icons only.
     pub nav_collapsed: bool,
+    /// ARGB channel components per `device/zone` (name, LEDs); the total is sent as the LED count.
+    pub components: std::collections::BTreeMap<String, Vec<(String, u16)>>,
 }
 
 impl Default for UiConfig {
@@ -26,6 +28,7 @@ impl Default for UiConfig {
             reduce_motion: false,
             ram_setup_declined: false,
             nav_collapsed: false,
+            components: Default::default(),
         }
     }
 }

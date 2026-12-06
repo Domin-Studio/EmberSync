@@ -154,6 +154,11 @@ pub struct DeviceEntry {
     /// Last values read from or applied to the device.
     pub values: BTreeMap<String, SettingValue>,
     pub last_error: Option<String>,
+    /// Average time per colour write (microseconds) and total writes since the service started.
+    #[serde(default)]
+    pub write_us: u32,
+    #[serde(default)]
+    pub writes: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

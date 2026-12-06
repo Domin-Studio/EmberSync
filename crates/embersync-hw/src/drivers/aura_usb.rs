@@ -131,7 +131,7 @@ impl<T: Transport> AuraUsb<T> {
             },
             settings: vec![],
             notes: vec![
-                "ARGB header LED counts cannot be detected by the controller: set them on the Layout page."
+                "ARGB header LED counts cannot be detected by the controller: add the fans and strips on each header in this device's Lighting tab."
                     .into(),
                 "Close Armoury Crate / other RGB software: two apps driving the controller will flicker."
                     .into(),
