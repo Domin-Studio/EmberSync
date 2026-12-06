@@ -34,6 +34,11 @@ pub trait Driver: Send {
     /// Push LED colours. `colors.len() == info().led_count()`, zones in declaration order.
     fn set_colors(&mut self, colors: &[Rgb]) -> Result<(), HwError>;
 
+    /// Minimum time between colour frames for devices on slow buses. `None` = as fast as frames come.
+    fn min_frame_interval(&self) -> Option<Duration> {
+        None
+    }
+
     /// Some devices revert to their own effect if not refreshed. `None` = state persists.
     fn keepalive(&self) -> Option<Duration> {
         None
@@ -75,7 +80,11 @@ pub fn validate_setting<'a>(
 
 /// Resize a zone in a `DeviceInfo`, enforcing its declared bounds.
 pub fn resize_zone_info(info: &mut DeviceInfo, zone: &str, leds: u16) -> Result<(), HwError> {
-    let z = info.zones.iter_mut().find(|z| z.id == zone).ok_or(HwError::Unsupported)?;
+    let z = info
+        .zones
+        .iter_mut()
+        .find(|z| z.id == zone)
+        .ok_or(HwError::Unsupported)?;
     let (min, max) = z.resizable.ok_or(HwError::Unsupported)?;
     if leds < min || leds > max {
         return Err(HwError::Setting(SettingError::OutOfRange {

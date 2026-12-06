@@ -42,10 +42,12 @@ impl ParamDescriptor {
             (ParamKind::Float { min, max, .. }, ParamValue::Float(x)) if x.is_finite() => {
                 Some(ParamValue::Float(x.clamp(*min, *max)))
             }
-            (ParamKind::Bool, ParamValue::Bool(_)) | (ParamKind::Color, ParamValue::Color(_)) => Some(v.clone()),
-            (ParamKind::Palette { max_colors }, ParamValue::Palette(p)) if !p.is_empty() => {
-                Some(ParamValue::Palette(p.iter().copied().take(*max_colors as usize).collect()))
+            (ParamKind::Bool, ParamValue::Bool(_)) | (ParamKind::Color, ParamValue::Color(_)) => {
+                Some(v.clone())
             }
+            (ParamKind::Palette { max_colors }, ParamValue::Palette(p)) if !p.is_empty() => Some(
+                ParamValue::Palette(p.iter().copied().take(*max_colors as usize).collect()),
+            ),
             (ParamKind::Choice { options }, ParamValue::Choice(c)) if options.iter().any(|(k, _)| k == c) => {
                 Some(v.clone())
             }
@@ -85,7 +87,10 @@ pub struct EffectSpec {
 
 impl EffectSpec {
     pub fn new(effect: &str) -> Self {
-        Self { effect: effect.into(), params: BTreeMap::new() }
+        Self {
+            effect: effect.into(),
+            params: BTreeMap::new(),
+        }
     }
     pub fn with(mut self, key: &str, v: ParamValue) -> Self {
         self.params.insert(key.into(), v);

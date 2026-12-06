@@ -9,7 +9,12 @@ use crate::color::sample_palette;
 pub fn icon_rgba(size: u32) -> Vec<u8> {
     let mut out = Vec::with_capacity((size * size * 4) as usize);
     let s = size as f32;
-    let palette = [Rgb::EMBER_CYAN, Rgb::EMBER_PURPLE, Rgb::EMBER_MAGENTA, Rgb::EMBER_CYAN];
+    let palette = [
+        Rgb::EMBER_CYAN,
+        Rgb::EMBER_PURPLE,
+        Rgb::EMBER_MAGENTA,
+        Rgb::EMBER_CYAN,
+    ];
     for y in 0..size {
         for x in 0..size {
             // Supersample 4x4 for smooth edges.
@@ -26,7 +31,11 @@ pub fn icon_rgba(size: u32) -> Vec<u8> {
                 }
             }
             let n = 16.0;
-            let (r, g, b) = if a > 0.0 { (r / a, g / a, b / a) } else { (0.0, 0.0, 0.0) };
+            let (r, g, b) = if a > 0.0 {
+                (r / a, g / a, b / a)
+            } else {
+                (0.0, 0.0, 0.0)
+            };
             out.extend_from_slice(&[r as u8, g as u8, b as u8, (a / n * 255.0) as u8]);
         }
     }

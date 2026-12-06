@@ -50,14 +50,28 @@ impl SettingGroup {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum SettingKind {
     Toggle,
-    Range { min: i64, max: i64, step: i64, unit: String },
-    Choice { options: Vec<ChoiceOption> },
-    DpiStages { min: u32, max: u32, step: u32, max_stages: u8 },
+    Range {
+        min: i64,
+        max: i64,
+        step: i64,
+        unit: String,
+    },
+    Choice {
+        options: Vec<ChoiceOption>,
+    },
+    DpiStages {
+        min: u32,
+        max: u32,
+        step: u32,
+        max_stages: u8,
+    },
     Color,
     /// Read-only status value reported by the device (battery, firmware…).
     Status,
     /// A one-shot operation (e.g. "Save to onboard memory"). Triggered with `SettingValue::Bool(true)`.
-    Action { button: String },
+    Action {
+        button: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -112,7 +126,10 @@ impl SettingDescriptor {
     /// Validate a value against this descriptor. Drivers call this before touching hardware, so a
     /// buggy UI, profile or plugin can never send an out-of-spec value to a device.
     pub fn validate(&self, v: &SettingValue) -> Result<(), SettingError> {
-        let oor = |detail: String| SettingError::OutOfRange { key: self.key.clone(), detail };
+        let oor = |detail: String| SettingError::OutOfRange {
+            key: self.key.clone(),
+            detail,
+        };
         match (&self.kind, v) {
             (SettingKind::Status, _) => Err(SettingError::ReadOnly(self.key.clone())),
             (SettingKind::Toggle, SettingValue::Bool(_)) => Ok(()),
@@ -134,7 +151,15 @@ impl SettingDescriptor {
                     Err(oor(format!("{x} is not an allowed option")))
                 }
             }
-            (SettingKind::DpiStages { min, max, step, max_stages }, SettingValue::DpiStages(d)) => {
+            (
+                SettingKind::DpiStages {
+                    min,
+                    max,
+                    step,
+                    max_stages,
+                },
+                SettingValue::DpiStages(d),
+            ) => {
                 if d.stages.is_empty() || d.stages.len() > *max_stages as usize {
                     return Err(oor(format!("1..={max_stages} stages required")));
                 }
@@ -172,19 +197,38 @@ impl SettingDescriptor {
             label: label.into(),
             group,
             kind: SettingKind::Choice {
-                options: options.iter().map(|(v, l)| ChoiceOption { value: *v, label: (*l).into() }).collect(),
+                options: options
+                    .iter()
+                    .map(|(v, l)| ChoiceOption {
+                        value: *v,
+                        label: (*l).into(),
+                    })
+                    .collect(),
             },
             help: String::new(),
             stored_on_device: false,
             readable: false,
         }
     }
-    pub fn range(key: &str, label: &str, group: SettingGroup, min: i64, max: i64, step: i64, unit: &str) -> Self {
+    pub fn range(
+        key: &str,
+        label: &str,
+        group: SettingGroup,
+        min: i64,
+        max: i64,
+        step: i64,
+        unit: &str,
+    ) -> Self {
         Self {
             key: key.into(),
             label: label.into(),
             group,
-            kind: SettingKind::Range { min, max, step, unit: unit.into() },
+            kind: SettingKind::Range {
+                min,
+                max,
+                step,
+                unit: unit.into(),
+            },
             help: String::new(),
             stored_on_device: false,
             readable: false,
@@ -195,7 +239,9 @@ impl SettingDescriptor {
             key: key.into(),
             label: label.into(),
             group,
-            kind: SettingKind::Action { button: button.into() },
+            kind: SettingKind::Action {
+                button: button.into(),
+            },
             help: String::new(),
             stored_on_device: false,
             readable: false,
@@ -236,7 +282,10 @@ mod tests {
         assert!(d.validate(&SettingValue::Int(10)).is_ok());
         assert!(d.validate(&SettingValue::Int(21)).is_err());
         assert!(d.validate(&SettingValue::Int(7)).is_err());
-        assert!(matches!(d.validate(&SettingValue::Bool(true)), Err(SettingError::WrongType(_))));
+        assert!(matches!(
+            d.validate(&SettingValue::Bool(true)),
+            Err(SettingError::WrongType(_))
+        ));
     }
 
     #[test]
@@ -245,33 +294,67 @@ mod tests {
             key: keys::DPI_STAGES.into(),
             label: "DPI".into(),
             group: SettingGroup::Performance,
-            kind: SettingKind::DpiStages { min: 100, max: 18000, step: 100, max_stages: 5 },
+            kind: SettingKind::DpiStages {
+                min: 100,
+                max: 18000,
+                step: 100,
+                max_stages: 5,
+            },
             help: String::new(),
             stored_on_device: true,
             readable: false,
         };
-        let ok = SettingValue::DpiStages(DpiStages { stages: vec![400, 800, 1600], active: 1 });
+        let ok = SettingValue::DpiStages(DpiStages {
+            stages: vec![400, 800, 1600],
+            active: 1,
+        });
         assert!(d.validate(&ok).is_ok());
         for bad in [
-            DpiStages { stages: vec![], active: 0 },
-            DpiStages { stages: vec![400; 6], active: 0 },
-            DpiStages { stages: vec![450], active: 0 },
-            DpiStages { stages: vec![400], active: 1 },
-            DpiStages { stages: vec![20000], active: 0 },
+            DpiStages {
+                stages: vec![],
+                active: 0,
+            },
+            DpiStages {
+                stages: vec![400; 6],
+                active: 0,
+            },
+            DpiStages {
+                stages: vec![450],
+                active: 0,
+            },
+            DpiStages {
+                stages: vec![400],
+                active: 1,
+            },
+            DpiStages {
+                stages: vec![20000],
+                active: 0,
+            },
         ] {
-            assert!(d.validate(&SettingValue::DpiStages(bad.clone())).is_err(), "{bad:?}");
+            assert!(
+                d.validate(&SettingValue::DpiStages(bad.clone())).is_err(),
+                "{bad:?}"
+            );
         }
     }
 
     #[test]
     fn status_is_read_only() {
         let d = SettingDescriptor::status(keys::BATTERY, "Battery", SettingGroup::Power);
-        assert_eq!(d.validate(&SettingValue::Int(1)), Err(SettingError::ReadOnly("battery".into())));
+        assert_eq!(
+            d.validate(&SettingValue::Int(1)),
+            Err(SettingError::ReadOnly("battery".into()))
+        );
     }
 
     #[test]
     fn choice_validation() {
-        let d = SettingDescriptor::choice("p", "P", SettingGroup::Performance, &[(1000, "1000 Hz"), (500, "500 Hz")]);
+        let d = SettingDescriptor::choice(
+            "p",
+            "P",
+            SettingGroup::Performance,
+            &[(1000, "1000 Hz"), (500, "500 Hz")],
+        );
         assert!(d.validate(&SettingValue::Int(500)).is_ok());
         assert!(d.validate(&SettingValue::Int(250)).is_err());
     }

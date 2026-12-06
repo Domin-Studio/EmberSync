@@ -73,7 +73,13 @@ mod tests {
 
     #[test]
     fn rotation_maps_corners() {
-        let p = Placement { x: 0.0, y: 0.0, w: 1.0, h: 1.0, rotation: 90 };
+        let p = Placement {
+            x: 0.0,
+            y: 0.0,
+            w: 1.0,
+            h: 1.0,
+            rotation: 90,
+        };
         assert_eq!(p.map([0.0, 0.0]), [1.0, 0.0]);
         let p = Placement { rotation: 180, ..p };
         assert_eq!(p.map([0.0, 0.0]), [1.0, 1.0]);
@@ -81,7 +87,14 @@ mod tests {
 
     #[test]
     fn sanitize_clamps_garbage() {
-        let p = Placement { x: f32::NAN, y: 5.0, w: 3.0, h: -1.0, rotation: 135 }.sanitized();
+        let p = Placement {
+            x: f32::NAN,
+            y: 5.0,
+            w: 3.0,
+            h: -1.0,
+            rotation: 135,
+        }
+        .sanitized();
         assert!(p.x.is_finite() && p.x >= 0.0);
         assert!(p.y + p.h <= 1.0 + f32::EPSILON);
         assert_eq!(p.w, 1.0);

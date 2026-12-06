@@ -3,18 +3,29 @@
 use super::{Effect, EffectFactory, Params, RenderCtx, project};
 use embersync_core::Rgb;
 use embersync_core::color::sample_palette;
-use embersync_core::effect::{EffectDescriptor, EffectSpec, InputSource, ParamDescriptor, ParamKind, ParamValue};
+use embersync_core::effect::{
+    EffectDescriptor, EffectSpec, InputSource, ParamDescriptor, ParamKind, ParamValue,
+};
 
 fn float(key: &str, label: &str, min: f32, max: f32, default: f32) -> ParamDescriptor {
     ParamDescriptor {
         key: key.into(),
         label: label.into(),
-        kind: ParamKind::Float { min, max, step: (max - min) / 100.0 },
+        kind: ParamKind::Float {
+            min,
+            max,
+            step: (max - min) / 100.0,
+        },
         default: ParamValue::Float(default),
     }
 }
 fn color(key: &str, label: &str, default: Rgb) -> ParamDescriptor {
-    ParamDescriptor { key: key.into(), label: label.into(), kind: ParamKind::Color, default: ParamValue::Color(default) }
+    ParamDescriptor {
+        key: key.into(),
+        label: label.into(),
+        kind: ParamKind::Color,
+        default: ParamValue::Color(default),
+    }
 }
 fn palette(default: &[Rgb]) -> ParamDescriptor {
     ParamDescriptor {
@@ -28,7 +39,9 @@ fn choice(key: &str, label: &str, opts: &[(&str, &str)], default: &str) -> Param
     ParamDescriptor {
         key: key.into(),
         label: label.into(),
-        kind: ParamKind::Choice { options: opts.iter().map(|(a, b)| ((*a).into(), (*b).into())).collect() },
+        kind: ParamKind::Choice {
+            options: opts.iter().map(|(a, b)| ((*a).into(), (*b).into())).collect(),
+        },
         default: ParamValue::Choice(default.into()),
     }
 }
@@ -36,7 +49,14 @@ fn direction() -> ParamDescriptor {
     choice(
         "direction",
         "Direction",
-        &[("right", "Left → right"), ("left", "Right → left"), ("down", "Top → bottom"), ("up", "Bottom → top"), ("out", "Centre → out"), ("in", "Outside → in")],
+        &[
+            ("right", "Left → right"),
+            ("left", "Right → left"),
+            ("down", "Top → bottom"),
+            ("up", "Bottom → top"),
+            ("out", "Centre → out"),
+            ("in", "Outside → in"),
+        ],
         "right",
     )
 }
@@ -46,7 +66,14 @@ fn speed(default: f32) -> ParamDescriptor {
 
 const EMBER: [Rgb; 3] = [Rgb::EMBER_CYAN, Rgb::EMBER_PURPLE, Rgb::EMBER_MAGENTA];
 
-fn desc(id: &str, name: &str, cat: &str, about: &str, params: Vec<ParamDescriptor>, inputs: Vec<InputSource>) -> EffectDescriptor {
+fn desc(
+    id: &str,
+    name: &str,
+    cat: &str,
+    about: &str,
+    params: Vec<ParamDescriptor>,
+    inputs: Vec<InputSource>,
+) -> EffectDescriptor {
     EffectDescriptor {
         id: format!("builtin:{id}"),
         name: name.into(),
@@ -59,26 +86,168 @@ fn desc(id: &str, name: &str, cat: &str, about: &str, params: Vec<ParamDescripto
 
 pub fn builtin_descriptors() -> Vec<EffectDescriptor> {
     vec![
-        desc("static", "Static colour", "Basic", "One colour everywhere. Sent once — zero CPU while idle.", vec![color("color", "Colour", Rgb::EMBER_CYAN)], vec![]),
-        desc("gradient", "Gradient", "Basic", "A fixed gradient across your layout.", vec![palette(&EMBER), direction()], vec![]),
-        desc("breathing", "Breathing", "Basic", "Slowly fades a colour in and out.", vec![color("color", "Colour", Rgb::EMBER_PURPLE), speed(0.5), float("min", "Minimum brightness", 0.0, 1.0, 0.05)], vec![]),
-        desc("color_cycle", "Colour cycle", "Basic", "All devices smoothly cycle through a palette together.", vec![palette(&EMBER), speed(0.3)], vec![]),
-        desc("rainbow", "Rainbow", "Rainbow", "Whole-system hue rotation.", vec![speed(0.5), float("saturation", "Saturation", 0.0, 1.0, 1.0)], vec![]),
-        desc("rainbow_wave", "Rainbow wave", "Rainbow", "A rainbow that flows across every device on the canvas.", vec![speed(0.5), direction(), float("scale", "Wave width", 0.1, 4.0, 1.0)], vec![]),
-        desc("wave", "Colour wave", "Waves", "Palette colours travelling across the layout.", vec![palette(&EMBER), speed(0.5), direction(), float("scale", "Wave width", 0.1, 4.0, 1.0)], vec![]),
-        desc("comet", "Comet", "Waves", "A bright head with a fading tail sweeping across devices.", vec![color("color", "Colour", Rgb::EMBER_CYAN), color("background", "Background", Rgb::BLACK), speed(0.6), direction(), float("length", "Tail length", 0.02, 1.0, 0.25)], vec![]),
-        desc("twinkle", "Twinkle", "Ambient", "Random LEDs sparkle and fade.", vec![palette(&EMBER), float("density", "Density", 0.0, 1.0, 0.3), speed(1.0), color("background", "Background", Rgb::new(4, 2, 10))], vec![]),
-        desc("fire", "Fire", "Ambient", "Flickering flames rising up your layout.", vec![float("intensity", "Intensity", 0.0, 1.0, 0.7), speed(1.0)], vec![]),
-        desc("audio_spectrum", "Audio spectrum", "Audio", "Frequency bands mapped across the layout, reacting to what you hear.", vec![palette(&EMBER), float("sensitivity", "Sensitivity", 0.1, 4.0, 1.0), direction()], vec![InputSource::Audio]),
-        desc("audio_pulse", "Audio pulse", "Audio", "Everything pulses with the music's energy.", vec![color("color", "Colour", Rgb::EMBER_MAGENTA), float("sensitivity", "Sensitivity", 0.1, 4.0, 1.0), float("bass_only", "Bass focus", 0.0, 1.0, 0.6)], vec![InputSource::Audio]),
-        desc("screen_ambience", "Screen ambience", "Screen", "Devices take the colours of the matching area of your main screen.", vec![float("saturation", "Saturation boost", 0.5, 2.0, 1.2), float("smoothing", "Smoothing", 0.0, 0.95, 0.6)], vec![InputSource::Screen]),
-        desc("sensor", "Temperature / load", "System", "Colour follows CPU load, memory use or temperature.", vec![
-            choice("sensor", "Sensor", &[("cpu_load", "CPU load"), ("mem_load", "Memory use"), ("cpu_temp", "CPU / system temperature")], "cpu_load"),
-            color("low", "Low colour", Rgb::new(0, 200, 255)),
-            color("high", "High colour", Rgb::new(255, 30, 30)),
-            float("min", "Low value", 0.0, 120.0, 0.0),
-            float("max", "High value", 1.0, 120.0, 100.0),
-        ], vec![InputSource::Sensors]),
+        desc(
+            "static",
+            "Static colour",
+            "Basic",
+            "One colour everywhere. Sent once — zero CPU while idle.",
+            vec![color("color", "Colour", Rgb::EMBER_CYAN)],
+            vec![],
+        ),
+        desc(
+            "gradient",
+            "Gradient",
+            "Basic",
+            "A fixed gradient across your layout.",
+            vec![palette(&EMBER), direction()],
+            vec![],
+        ),
+        desc(
+            "breathing",
+            "Breathing",
+            "Basic",
+            "Slowly fades a colour in and out.",
+            vec![
+                color("color", "Colour", Rgb::EMBER_PURPLE),
+                speed(0.5),
+                float("min", "Minimum brightness", 0.0, 1.0, 0.05),
+            ],
+            vec![],
+        ),
+        desc(
+            "color_cycle",
+            "Colour cycle",
+            "Basic",
+            "All devices smoothly cycle through a palette together.",
+            vec![palette(&EMBER), speed(0.3)],
+            vec![],
+        ),
+        desc(
+            "rainbow",
+            "Rainbow",
+            "Rainbow",
+            "Whole-system hue rotation.",
+            vec![speed(0.5), float("saturation", "Saturation", 0.0, 1.0, 1.0)],
+            vec![],
+        ),
+        desc(
+            "rainbow_wave",
+            "Rainbow wave",
+            "Rainbow",
+            "A rainbow that flows across every device on the canvas.",
+            vec![
+                speed(0.5),
+                direction(),
+                float("scale", "Wave width", 0.1, 4.0, 1.0),
+            ],
+            vec![],
+        ),
+        desc(
+            "wave",
+            "Colour wave",
+            "Waves",
+            "Palette colours travelling across the layout.",
+            vec![
+                palette(&EMBER),
+                speed(0.5),
+                direction(),
+                float("scale", "Wave width", 0.1, 4.0, 1.0),
+            ],
+            vec![],
+        ),
+        desc(
+            "comet",
+            "Comet",
+            "Waves",
+            "A bright head with a fading tail sweeping across devices.",
+            vec![
+                color("color", "Colour", Rgb::EMBER_CYAN),
+                color("background", "Background", Rgb::BLACK),
+                speed(0.6),
+                direction(),
+                float("length", "Tail length", 0.02, 1.0, 0.25),
+            ],
+            vec![],
+        ),
+        desc(
+            "twinkle",
+            "Twinkle",
+            "Ambient",
+            "Random LEDs sparkle and fade.",
+            vec![
+                palette(&EMBER),
+                float("density", "Density", 0.0, 1.0, 0.3),
+                speed(1.0),
+                color("background", "Background", Rgb::new(4, 2, 10)),
+            ],
+            vec![],
+        ),
+        desc(
+            "fire",
+            "Fire",
+            "Ambient",
+            "Flickering flames rising up your layout.",
+            vec![float("intensity", "Intensity", 0.0, 1.0, 0.7), speed(1.0)],
+            vec![],
+        ),
+        desc(
+            "audio_spectrum",
+            "Audio spectrum",
+            "Audio",
+            "Frequency bands mapped across the layout, reacting to what you hear.",
+            vec![
+                palette(&EMBER),
+                float("sensitivity", "Sensitivity", 0.1, 4.0, 1.0),
+                direction(),
+            ],
+            vec![InputSource::Audio],
+        ),
+        desc(
+            "audio_pulse",
+            "Audio pulse",
+            "Audio",
+            "Everything pulses with the music's energy.",
+            vec![
+                color("color", "Colour", Rgb::EMBER_MAGENTA),
+                float("sensitivity", "Sensitivity", 0.1, 4.0, 1.0),
+                float("bass_only", "Bass focus", 0.0, 1.0, 0.6),
+            ],
+            vec![InputSource::Audio],
+        ),
+        desc(
+            "screen_ambience",
+            "Screen ambience",
+            "Screen",
+            "Devices take the colours of the matching area of your main screen.",
+            vec![
+                float("saturation", "Saturation boost", 0.5, 2.0, 1.2),
+                float("smoothing", "Smoothing", 0.0, 0.95, 0.6),
+            ],
+            vec![InputSource::Screen],
+        ),
+        desc(
+            "sensor",
+            "Temperature / load",
+            "System",
+            "Colour follows CPU load, memory use or temperature.",
+            vec![
+                choice(
+                    "sensor",
+                    "Sensor",
+                    &[
+                        ("cpu_load", "CPU load"),
+                        ("mem_load", "Memory use"),
+                        ("cpu_temp", "CPU / system temperature"),
+                    ],
+                    "cpu_load",
+                ),
+                color("low", "Low colour", Rgb::new(0, 200, 255)),
+                color("high", "High colour", Rgb::new(255, 30, 30)),
+                float("min", "Low value", 0.0, 120.0, 0.0),
+                float("max", "High value", 1.0, 120.0, 100.0),
+            ],
+            vec![InputSource::Sensors],
+        ),
     ]
 }
 
@@ -88,7 +257,9 @@ pub struct BuiltinFactory {
 
 impl Default for BuiltinFactory {
     fn default() -> Self {
-        Self { descs: builtin_descriptors() }
+        Self {
+            descs: builtin_descriptors(),
+        }
     }
 }
 
@@ -99,23 +270,85 @@ impl EffectFactory for BuiltinFactory {
 
     fn create(&self, spec: &EffectSpec) -> Option<Box<dyn Effect>> {
         let d = self.descs.iter().find(|d| d.id == spec.effect)?;
-        let p = Params { desc: &d.params, spec };
+        let p = Params {
+            desc: &d.params,
+            spec,
+        };
         let name = spec.effect.strip_prefix("builtin:")?;
         Some(match name {
             "static" => Box::new(Static(p.color("color"))),
-            "gradient" => Box::new(Gradient { palette: p.palette("palette"), dir: p.choice("direction") }),
-            "breathing" => Box::new(Breathing { color: p.color("color"), speed: p.f("speed"), min: p.f("min") }),
-            "color_cycle" => Box::new(ColorCycle { palette: p.palette("palette"), speed: p.f("speed") }),
-            "rainbow" => Box::new(Rainbow { speed: p.f("speed"), sat: p.f("saturation") }),
-            "rainbow_wave" => Box::new(RainbowWave { speed: p.f("speed"), dir: p.choice("direction"), scale: p.f("scale") }),
-            "wave" => Box::new(Wave { palette: p.palette("palette"), speed: p.f("speed"), dir: p.choice("direction"), scale: p.f("scale") }),
-            "comet" => Box::new(Comet { color: p.color("color"), bg: p.color("background"), speed: p.f("speed"), dir: p.choice("direction"), len: p.f("length") }),
-            "twinkle" => Box::new(Twinkle { palette: p.palette("palette"), density: p.f("density"), speed: p.f("speed"), bg: p.color("background"), levels: Vec::new(), colors: Vec::new(), rng: 0x9E37_79B9_7F4A_7C15 }),
-            "fire" => Box::new(Fire { intensity: p.f("intensity"), speed: p.f("speed") }),
-            "audio_spectrum" => Box::new(AudioSpectrum { palette: p.palette("palette"), sens: p.f("sensitivity"), dir: p.choice("direction") }),
-            "audio_pulse" => Box::new(AudioPulse { color: p.color("color"), sens: p.f("sensitivity"), bass: p.f("bass_only"), smooth: 0.0 }),
-            "screen_ambience" => Box::new(ScreenAmbience { sat: p.f("saturation"), smoothing: p.f("smoothing"), prev: Vec::new() }),
-            "sensor" => Box::new(Sensor { sensor: p.choice("sensor"), low: p.color("low"), high: p.color("high"), min: p.f("min"), max: p.f("max"), value: None }),
+            "gradient" => Box::new(Gradient {
+                palette: p.palette("palette"),
+                dir: p.choice("direction"),
+            }),
+            "breathing" => Box::new(Breathing {
+                color: p.color("color"),
+                speed: p.f("speed"),
+                min: p.f("min"),
+            }),
+            "color_cycle" => Box::new(ColorCycle {
+                palette: p.palette("palette"),
+                speed: p.f("speed"),
+            }),
+            "rainbow" => Box::new(Rainbow {
+                speed: p.f("speed"),
+                sat: p.f("saturation"),
+            }),
+            "rainbow_wave" => Box::new(RainbowWave {
+                speed: p.f("speed"),
+                dir: p.choice("direction"),
+                scale: p.f("scale"),
+            }),
+            "wave" => Box::new(Wave {
+                palette: p.palette("palette"),
+                speed: p.f("speed"),
+                dir: p.choice("direction"),
+                scale: p.f("scale"),
+            }),
+            "comet" => Box::new(Comet {
+                color: p.color("color"),
+                bg: p.color("background"),
+                speed: p.f("speed"),
+                dir: p.choice("direction"),
+                len: p.f("length"),
+            }),
+            "twinkle" => Box::new(Twinkle {
+                palette: p.palette("palette"),
+                density: p.f("density"),
+                speed: p.f("speed"),
+                bg: p.color("background"),
+                levels: Vec::new(),
+                colors: Vec::new(),
+                rng: 0x9E37_79B9_7F4A_7C15,
+            }),
+            "fire" => Box::new(Fire {
+                intensity: p.f("intensity"),
+                speed: p.f("speed"),
+            }),
+            "audio_spectrum" => Box::new(AudioSpectrum {
+                palette: p.palette("palette"),
+                sens: p.f("sensitivity"),
+                dir: p.choice("direction"),
+            }),
+            "audio_pulse" => Box::new(AudioPulse {
+                color: p.color("color"),
+                sens: p.f("sensitivity"),
+                bass: p.f("bass_only"),
+                smooth: 0.0,
+            }),
+            "screen_ambience" => Box::new(ScreenAmbience {
+                sat: p.f("saturation"),
+                smoothing: p.f("smoothing"),
+                prev: Vec::new(),
+            }),
+            "sensor" => Box::new(Sensor {
+                sensor: p.choice("sensor"),
+                low: p.color("low"),
+                high: p.color("high"),
+                min: p.f("min"),
+                max: p.f("max"),
+                value: None,
+            }),
             _ => return None,
         })
     }
@@ -204,7 +437,11 @@ impl Effect for Wave {
     fn render(&mut self, c: &RenderCtx<'_>, out: &mut [Rgb]) {
         let s = self.scale.max(0.05);
         for (o, p) in out.iter_mut().zip(c.positions) {
-            *o = sample_palette(&self.palette, project(&self.dir, *p) / s - c.t * self.speed * 0.5, true);
+            *o = sample_palette(
+                &self.palette,
+                project(&self.dir, *p) / s - c.t * self.speed * 0.5,
+                true,
+            );
         }
     }
 }
@@ -222,7 +459,11 @@ impl Effect for Comet {
         let head = (c.t * self.speed * 0.5).rem_euclid(span);
         for (o, p) in out.iter_mut().zip(c.positions) {
             let d = head - project(&self.dir, *p);
-            let a = if d >= 0.0 && d <= self.len { 1.0 - d / self.len.max(0.001) } else { 0.0 };
+            let a = if d >= 0.0 && d <= self.len {
+                1.0 - d / self.len.max(0.001)
+            } else {
+                0.0
+            };
             *o = self.bg.lerp(self.color, a * a);
         }
     }
@@ -333,7 +574,11 @@ impl Effect for AudioPulse {
         let bass = a.bands[..4].iter().sum::<f32>() / 4.0;
         let target = ((bass * self.bass + a.level * (1.0 - self.bass)) * self.sens).clamp(0.0, 1.0);
         // Fast attack, slow release.
-        self.smooth = if target > self.smooth { target } else { self.smooth + (target - self.smooth) * (c.dt * 6.0).min(1.0) };
+        self.smooth = if target > self.smooth {
+            target
+        } else {
+            self.smooth + (target - self.smooth) * (c.dt * 6.0).min(1.0)
+        };
         out.fill(self.color.scale(self.smooth));
     }
 }
@@ -388,7 +633,10 @@ impl Effect for Sensor {
             let cur = self.value.unwrap_or(v);
             self.value = Some(cur + (v - cur) * (c.dt * 2.0).min(1.0));
         }
-        let t = self.value.map(|v| (v - self.min) / (self.max - self.min).max(0.001)).unwrap_or(0.0);
+        let t = self
+            .value
+            .map(|v| (v - self.min) / (self.max - self.min).max(0.001))
+            .unwrap_or(0.0);
         out.fill(self.low.lerp(self.high, t));
     }
 }
@@ -404,7 +652,15 @@ mod tests {
         let pos: Vec<[f32; 2]> = (0..n).map(|i| [i as f32 / n as f32, 0.5]).collect();
         let inputs = InputFrame::default();
         let mut out = vec![Rgb::BLACK; n];
-        e.render(&RenderCtx { t, dt: 1.0 / 30.0, positions: &pos, inputs: &inputs }, &mut out);
+        e.render(
+            &RenderCtx {
+                t,
+                dt: 1.0 / 30.0,
+                positions: &pos,
+                inputs: &inputs,
+            },
+            &mut out,
+        );
         out
     }
 
@@ -425,7 +681,15 @@ mod tests {
         let mut e = f.create(&spec).unwrap();
         assert!(!e.animated());
         let mut out = [Rgb::BLACK; 4];
-        e.render(&RenderCtx { t: 0.0, dt: 0.0, positions: &[[0.0; 2]; 4], inputs: &InputFrame::default() }, &mut out);
+        e.render(
+            &RenderCtx {
+                t: 0.0,
+                dt: 0.0,
+                positions: &[[0.0; 2]; 4],
+                inputs: &InputFrame::default(),
+            },
+            &mut out,
+        );
         assert_eq!(out, [Rgb::new(1, 2, 3); 4]);
     }
 

@@ -21,7 +21,10 @@ pub const RECORD_FILE: &str = ".install.json";
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum InstallSource {
     /// Installed from a GitHub catalogue listing.
-    Marketplace { catalogue: String, listing_status: String },
+    Marketplace {
+        catalogue: String,
+        listing_status: String,
+    },
     /// Imported from a local `.emberplugin` file.
     Sideload { file_name: String },
     /// Unpacked folder in `plugins/dev` (developer mode).
@@ -75,11 +78,20 @@ fn io(e: impl std::fmt::Display) -> InstallError {
 }
 
 fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 fn nonce() -> String {
-    format!("{:x}", SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0))
+    format!(
+        "{:x}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    )
 }
 
 pub fn data_dir(root: &Path, id: &str) -> PathBuf {
@@ -100,16 +112,31 @@ fn read_installed(dir: &Path, app_version: &str) -> Result<InstalledPlugin, Stri
     let record = std::fs::read(dir.join(RECORD_FILE))
         .ok()
         .and_then(|b| serde_json::from_slice(&b).ok())
-        .unwrap_or(InstallRecord { source: InstallSource::Developer, installed_at: 0, package_sha256: String::new() });
-    Ok(InstalledPlugin { manifest, dir: dir.to_path_buf(), record })
+        .unwrap_or(InstallRecord {
+            source: InstallSource::Developer,
+            installed_at: 0,
+            package_sha256: String::new(),
+        });
+    Ok(InstalledPlugin {
+        manifest,
+        dir: dir.to_path_buf(),
+        record,
+    })
 }
 
 /// All installed plugins. Broken ones are returned as errors (shown in the UI, never loaded).
-pub fn list_installed(root: &Path, app_version: &str, include_dev: bool) -> Vec<Result<InstalledPlugin, (PathBuf, String)>> {
+pub fn list_installed(
+    root: &Path,
+    app_version: &str,
+    include_dev: bool,
+) -> Vec<Result<InstalledPlugin, (PathBuf, String)>> {
     let mut out = Vec::new();
     let mut scan = |dir: &Path, dev: bool| {
         let Ok(rd) = std::fs::read_dir(dir) else { return };
-        let mut entries: Vec<_> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect();
+        let mut entries: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .collect();
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let name = e.file_name().to_string_lossy().to_string();
@@ -121,7 +148,11 @@ pub fn list_installed(root: &Path, app_version: &str, include_dev: bool) -> Vec<
                     .map(|v| InstalledPlugin {
                         manifest: v.manifest,
                         dir: e.path(),
-                        record: InstallRecord { source: InstallSource::Developer, installed_at: 0, package_sha256: String::new() },
+                        record: InstallRecord {
+                            source: InstallSource::Developer,
+                            installed_at: 0,
+                            package_sha256: String::new(),
+                        },
                     })
                     .map_err(|err| err.to_string())
             } else {
@@ -181,7 +212,12 @@ pub fn dependents(root: &Path, id: &str, app_version: &str) -> Vec<String> {
 
 /// Install or update atomically. The previous version keeps working until the new one is fully
 /// written and verified; on any failure the old installation is restored.
-pub fn install(root: &Path, v: &ValidatedPlugin, source: InstallSource, app_version: &str) -> Result<InstalledPlugin, InstallError> {
+pub fn install(
+    root: &Path,
+    v: &ValidatedPlugin,
+    source: InstallSource,
+    app_version: &str,
+) -> Result<InstalledPlugin, InstallError> {
     let missing = missing_dependencies(root, &v.manifest, app_version);
     if !missing.is_empty() {
         return Err(InstallError::Dependencies(missing.join(", ")));
@@ -197,8 +233,16 @@ pub fn install(root: &Path, v: &ValidatedPlugin, source: InstallSource, app_vers
             }
             std::fs::write(&dst, bytes).map_err(io)?;
         }
-        let record = InstallRecord { source, installed_at: now(), package_sha256: v.package_sha256.clone() };
-        std::fs::write(staging.join(RECORD_FILE), serde_json::to_vec_pretty(&record).map_err(io)?).map_err(io)?;
+        let record = InstallRecord {
+            source,
+            installed_at: now(),
+            package_sha256: v.package_sha256.clone(),
+        };
+        std::fs::write(
+            staging.join(RECORD_FILE),
+            serde_json::to_vec_pretty(&record).map_err(io)?,
+        )
+        .map_err(io)?;
         // Verify what landed on disk before switching over.
         read_installed(&staging, app_version).map_err(InstallError::Io)?;
         Ok(())
@@ -268,7 +312,9 @@ mod tests {
     }
 
     fn side() -> InstallSource {
-        InstallSource::Sideload { file_name: "x.emberplugin".into() }
+        InstallSource::Sideload {
+            file_name: "x.emberplugin".into(),
+        }
     }
 
     #[test]
@@ -281,15 +327,33 @@ mod tests {
         std::fs::write(data_dir(r, "com.test.fx").join("storage.json"), b"{\"k\":1}").unwrap();
         assert_eq!(plan(r, &v1, "0.1.0"), InstallPlan::Reinstall);
         let v2 = pkg("1.1.0", vec![], "com.test.fx");
-        assert_eq!(plan(r, &v2, "0.1.0"), InstallPlan::Update { from: "1.0.0".into() });
+        assert_eq!(
+            plan(r, &v2, "0.1.0"),
+            InstallPlan::Update { from: "1.0.0".into() }
+        );
         install(r, &v2, side(), "0.1.0").unwrap();
-        assert_eq!(find_installed(r, "com.test.fx", "0.1.0").unwrap().manifest.version, "1.1.0");
-        assert!(data_dir(r, "com.test.fx").join("storage.json").exists(), "data survives update");
-        assert_eq!(plan(r, &v1, "0.1.0"), InstallPlan::Downgrade { from: "1.1.0".into() });
+        assert_eq!(
+            find_installed(r, "com.test.fx", "0.1.0")
+                .unwrap()
+                .manifest
+                .version,
+            "1.1.0"
+        );
+        assert!(
+            data_dir(r, "com.test.fx").join("storage.json").exists(),
+            "data survives update"
+        );
+        assert_eq!(
+            plan(r, &v1, "0.1.0"),
+            InstallPlan::Downgrade { from: "1.1.0".into() }
+        );
         let listed = list_installed(r, "0.1.0", false);
         assert_eq!(listed.len(), 1);
         assert!(listed[0].is_ok());
-        assert!(!r.join(".staging").read_dir().unwrap().any(|_| true), "staging cleaned");
+        assert!(
+            !r.join(".staging").read_dir().unwrap().any(|_| true),
+            "staging cleaned"
+        );
         uninstall(r, "com.test.fx", false).unwrap();
         assert!(find_installed(r, "com.test.fx", "0.1.0").is_none());
         assert!(data_dir(r, "com.test.fx").exists());
@@ -300,13 +364,29 @@ mod tests {
     fn dependencies_enforced() {
         let root = tempfile::tempdir().unwrap();
         let r = root.path();
-        let child = pkg("1.0.0", vec![Dependency { id: "com.test.base".into(), version: "^2".into() }], "com.test.child");
-        assert!(matches!(install(r, &child, side(), "0.1.0"), Err(InstallError::Dependencies(_))));
+        let child = pkg(
+            "1.0.0",
+            vec![Dependency {
+                id: "com.test.base".into(),
+                version: "^2".into(),
+            }],
+            "com.test.child",
+        );
+        assert!(matches!(
+            install(r, &child, side(), "0.1.0"),
+            Err(InstallError::Dependencies(_))
+        ));
         install(r, &pkg("1.5.0", vec![], "com.test.base"), side(), "0.1.0").unwrap();
-        assert!(install(r, &child, side(), "0.1.0").is_err(), "1.5 does not satisfy ^2");
+        assert!(
+            install(r, &child, side(), "0.1.0").is_err(),
+            "1.5 does not satisfy ^2"
+        );
         install(r, &pkg("2.1.0", vec![], "com.test.base"), side(), "0.1.0").unwrap();
         install(r, &child, side(), "0.1.0").unwrap();
-        assert_eq!(dependents(r, "com.test.base", "0.1.0"), vec!["com.test.child".to_string()]);
+        assert_eq!(
+            dependents(r, "com.test.base", "0.1.0"),
+            vec!["com.test.child".to_string()]
+        );
     }
 
     #[test]

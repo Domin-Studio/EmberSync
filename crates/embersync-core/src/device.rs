@@ -117,7 +117,11 @@ pub enum ZoneShape {
     /// A line of LEDs (strips, fans flattened, mouse light bars).
     Linear,
     /// A rectangular grid; `map[row * width + col]` gives the LED index or `None`.
-    Matrix { width: u16, height: u16, map: Vec<Option<u16>> },
+    Matrix {
+        width: u16,
+        height: u16,
+        map: Vec<Option<u16>>,
+    },
     /// Explicit normalised positions (`0.0..=1.0` within the device rectangle).
     Custom { positions: Vec<[f32; 2]> },
 }
@@ -134,10 +138,22 @@ pub struct Zone {
 
 impl Zone {
     pub fn single(id: &str, name: &str) -> Self {
-        Self { id: id.into(), name: name.into(), shape: ZoneShape::Single, led_count: 1, resizable: None }
+        Self {
+            id: id.into(),
+            name: name.into(),
+            shape: ZoneShape::Single,
+            led_count: 1,
+            resizable: None,
+        }
     }
     pub fn linear(id: &str, name: &str, leds: u16) -> Self {
-        Self { id: id.into(), name: name.into(), shape: ZoneShape::Linear, led_count: leds, resizable: None }
+        Self {
+            id: id.into(),
+            name: name.into(),
+            shape: ZoneShape::Linear,
+            led_count: leds,
+            resizable: None,
+        }
     }
 
     /// Normalised local LED positions within a unit rectangle, appended to `out`.
@@ -160,12 +176,12 @@ impl Zone {
                 let (w, h) = (*width as usize, *height as usize);
                 for row in 0..h {
                     for col in 0..w {
-                        if let Some(Some(led)) = map.get(row * w + col) {
-                            if let Some(slot) = out.get_mut(start + *led as usize) {
-                                let x = (col as f32 + 0.5) / w.max(1) as f32;
-                                let y = y0 + (y1 - y0) * (row as f32 + 0.5) / h.max(1) as f32;
-                                *slot = [x, y];
-                            }
+                        if let Some(Some(led)) = map.get(row * w + col)
+                            && let Some(slot) = out.get_mut(start + *led as usize)
+                        {
+                            let x = (col as f32 + 0.5) / w.max(1) as f32;
+                            let y = y0 + (y1 - y0) * (row as f32 + 0.5) / h.max(1) as f32;
+                            *slot = [x, y];
                         }
                     }
                 }
@@ -282,7 +298,11 @@ mod tests {
         let z = Zone {
             id: "m".into(),
             name: "m".into(),
-            shape: ZoneShape::Matrix { width: 2, height: 1, map: vec![Some(0), Some(99)] },
+            shape: ZoneShape::Matrix {
+                width: 2,
+                height: 1,
+                map: vec![Some(0), Some(99)],
+            },
             led_count: 2,
             resizable: None,
         };

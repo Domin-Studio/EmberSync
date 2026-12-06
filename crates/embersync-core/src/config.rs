@@ -48,7 +48,9 @@ pub fn save_json<T: Serialize>(path: &Path, value: &T) -> std::io::Result<()> {
 
 fn try_load<T: DeserializeOwned>(path: &Path) -> Option<Result<T, ()>> {
     let bytes = std::fs::read(path).ok()?;
-    Some(serde_json::from_slice(&bytes).map_err(|e| {
+    // Hand-edited files often gain a UTF-8 BOM (Notepad, PowerShell 5); that isn't corruption.
+    let json = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+    Some(serde_json::from_slice(json).map_err(|e| {
         tracing::warn!(path = %path.display(), error = %e, "config file is corrupt");
     }))
 }
@@ -101,7 +103,11 @@ pub struct OpenRgbBridge {
 
 impl Default for OpenRgbBridge {
     fn default() -> Self {
-        Self { enabled: false, host: "127.0.0.1".into(), port: 6742 }
+        Self {
+            enabled: false,
+            host: "127.0.0.1".into(),
+            port: 6742,
+        }
     }
 }
 
@@ -116,7 +122,10 @@ pub struct RenderSettings {
 
 impl Default for RenderSettings {
     fn default() -> Self {
-        Self { max_fps: 30, off_when_locked: false }
+        Self {
+            max_fps: 30,
+            off_when_locked: false,
+        }
     }
 }
 
@@ -149,6 +158,8 @@ pub struct ServiceConfig {
     pub plugins: PluginSettings,
     /// Show three simulated devices (keyboard, mousepad, strip) for trying EmberSync without hardware.
     pub demo_devices: bool,
+    /// Drive RAM lighting through the elevated SMBus helper (PawnIO).
+    pub ram_lighting: bool,
 }
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -168,6 +179,7 @@ impl Default for ServiceConfig {
             render: RenderSettings::default(),
             plugins: PluginSettings::default(),
             demo_devices: false,
+            ram_lighting: false,
         }
     }
 }
@@ -209,16 +221,24 @@ impl ServiceConfig {
         for p in self.layout.placements.values_mut() {
             *p = p.sanitized();
         }
-        self.network_devices.retain(|d| d.led_count > 0 && d.led_count <= 4096 && !d.address.trim().is_empty());
+        self.network_devices
+            .retain(|d| d.led_count > 0 && d.led_count <= 4096 && !d.address.trim().is_empty());
         fixes
     }
 
     pub fn active_profile(&self) -> &Profile {
-        self.profiles.iter().find(|p| p.id == self.active_profile).unwrap_or(&self.profiles[0])
+        self.profiles
+            .iter()
+            .find(|p| p.id == self.active_profile)
+            .unwrap_or(&self.profiles[0])
     }
 
     pub fn active_profile_mut(&mut self) -> &mut Profile {
-        let idx = self.profiles.iter().position(|p| p.id == self.active_profile).unwrap_or(0);
+        let idx = self
+            .profiles
+            .iter()
+            .position(|p| p.id == self.active_profile)
+            .unwrap_or(0);
         &mut self.profiles[idx]
     }
 }
@@ -259,6 +279,16 @@ mod tests {
     }
 
     #[test]
+    fn utf8_bom_is_not_corruption() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.json");
+        std::fs::write(&path, b"\xEF\xBB\xBF{\"active_profile\":\"music\"}").unwrap();
+        let (loaded, _): (ServiceConfig, _) = load_json(&path);
+        assert_eq!(loaded.active_profile, "music");
+        assert!(!sibling(&path, ".corrupt-0").exists());
+    }
+
+    #[test]
     fn missing_everything_gives_defaults() {
         let dir = tempfile::tempdir().unwrap();
         let (cfg, outcome): (ServiceConfig, _) = load_json(&dir.path().join("none.json"));
@@ -278,7 +308,11 @@ mod tests {
 
     #[test]
     fn validate_repairs() {
-        let mut cfg = ServiceConfig { profiles: vec![], active_profile: "nope".into(), ..Default::default() };
+        let mut cfg = ServiceConfig {
+            profiles: vec![],
+            active_profile: "nope".into(),
+            ..Default::default()
+        };
         cfg.render.max_fps = 0;
         let fixes = cfg.validate();
         assert!(!fixes.is_empty());
@@ -294,7 +328,8 @@ mod tests {
 
     #[test]
     fn unknown_fields_and_missing_fields_tolerated() {
-        let cfg: ServiceConfig = serde_json::from_str(r#"{"active_profile":"work","future_field":1}"#).unwrap();
+        let cfg: ServiceConfig =
+            serde_json::from_str(r#"{"active_profile":"work","future_field":1}"#).unwrap();
         assert_eq!(cfg.active_profile, "work");
         assert_eq!(cfg.render.max_fps, 30);
     }

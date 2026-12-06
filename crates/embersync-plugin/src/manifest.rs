@@ -100,14 +100,20 @@ pub enum ManifestError {
 }
 
 fn field(field: &'static str, reason: impl Into<String>) -> ManifestError {
-    ManifestError::Field { field, reason: reason.into() }
+    ManifestError::Field {
+        field,
+        reason: reason.into(),
+    }
 }
 
 /// Plugin IDs: lowercase reverse-DNS style, `[a-z0-9-]` segments separated by dots, 3..=64 chars.
 pub fn valid_id(id: &str) -> bool {
     (3..=64).contains(&id.len())
         && id.split('.').all(|seg| {
-            !seg.is_empty() && seg.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+            !seg.is_empty()
+                && seg
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
         })
         && !id.starts_with('-')
 }
@@ -117,7 +123,11 @@ fn valid_https(url: &str) -> bool {
 }
 
 pub fn current_platform() -> &'static str {
-    if cfg!(all(windows, target_arch = "x86_64")) { "windows-x64" } else { "other" }
+    if cfg!(all(windows, target_arch = "x86_64")) {
+        "windows-x64"
+    } else {
+        "other"
+    }
 }
 
 impl Manifest {
@@ -138,10 +148,16 @@ impl Manifest {
             return Err(ManifestError::Schema(self.schema));
         }
         if !valid_id(&self.id) {
-            return Err(field("id", "use lowercase reverse-DNS, e.g. 'io.github.alice.aurora'"));
+            return Err(field(
+                "id",
+                "use lowercase reverse-DNS, e.g. 'io.github.alice.aurora'",
+            ));
         }
         let text = |f: &'static str, v: &str, max: usize| {
-            if v.trim().is_empty() || v.chars().count() > max || v.chars().any(|c| c.is_control() && c != '\n') {
+            if v.trim().is_empty()
+                || v.chars().count() > max
+                || v.chars().any(|c| c.is_control() && c != '\n')
+            {
                 Err(field(f, format!("must be 1..={max} printable characters")))
             } else {
                 Ok(())
@@ -154,9 +170,16 @@ impl Manifest {
         let min = Version::parse(&self.min_embersync).map_err(|e| field("min_embersync", e.to_string()))?;
         let app = Version::parse(app_version).unwrap_or(Version::new(0, 0, 0));
         if min > app {
-            return Err(ManifestError::TooNew { required: min.to_string(), current: app.to_string() });
+            return Err(ManifestError::TooNew {
+                required: min.to_string(),
+                current: app.to_string(),
+            });
         }
-        if !self.platforms.iter().any(|p| p == "any" || p == current_platform()) {
+        if !self
+            .platforms
+            .iter()
+            .any(|p| p == "any" || p == current_platform())
+        {
             return Err(ManifestError::Platform(self.platforms.join(", ")));
         }
         if self.kind != PluginKind::Effect {
@@ -167,8 +190,15 @@ impl Manifest {
                 return Err(field("permissions", format!("unknown permission '{p}'")));
             }
         }
-        if !self.permissions.iter().any(|p| p == Permission::RegisterEffects.key()) {
-            return Err(field("permissions", "effect plugins must request 'effects.register'"));
+        if !self
+            .permissions
+            .iter()
+            .any(|p| p == Permission::RegisterEffects.key())
+        {
+            return Err(field(
+                "permissions",
+                "effect plugins must request 'effects.register'",
+            ));
         }
         for d in &self.dependencies {
             if !valid_id(&d.id) || d.id == self.id {
@@ -177,7 +207,10 @@ impl Manifest {
             VersionReq::parse(&d.version).map_err(|e| field("dependencies", format!("{}: {e}", d.id)))?;
         }
         if !crate::package::safe_relative_path(&self.entry) || !self.entry.ends_with(".wasm") {
-            return Err(field("entry", "must be a relative path to a .wasm file inside the package"));
+            return Err(field(
+                "entry",
+                "must be a relative path to a .wasm file inside the package",
+            ));
         }
         if !self.files.contains_key(&self.entry) {
             return Err(field("entry", "entry file is not listed in 'files'"));
@@ -202,7 +235,10 @@ impl Manifest {
         let mut ids = HashSet::new();
         for e in &self.effects {
             if !valid_id(&e.id) || e.id.contains('.') || !ids.insert(&e.id) {
-                return Err(field("effects", format!("effect id '{}' invalid or duplicated", e.id)));
+                return Err(field(
+                    "effects",
+                    format!("effect id '{}' invalid or duplicated", e.id),
+                ));
             }
             text("effects.name", &e.name, 48)?;
             if e.params.len() > 24 {
@@ -211,20 +247,29 @@ impl Manifest {
             let mut keys = HashSet::new();
             for p in &e.params {
                 if p.key.is_empty() || p.key.len() > 32 || !keys.insert(&p.key) {
-                    return Err(field("effects.params", format!("bad or duplicate key '{}'", p.key)));
+                    return Err(field(
+                        "effects.params",
+                        format!("bad or duplicate key '{}'", p.key),
+                    ));
                 }
                 if p.sanitize(&p.default).is_none() {
-                    return Err(field("effects.params", format!("default for '{}' does not match its kind", p.key)));
+                    return Err(field(
+                        "effects.params",
+                        format!("default for '{}' does not match its kind", p.key),
+                    ));
                 }
-                if let ParamKind::Float { min, max, .. } = p.kind {
-                    if !(min.is_finite() && max.is_finite() && min < max) {
-                        return Err(field("effects.params", format!("bad range for '{}'", p.key)));
-                    }
+                if let ParamKind::Float { min, max, .. } = p.kind
+                    && !(min.is_finite() && max.is_finite() && min < max)
+                {
+                    return Err(field("effects.params", format!("bad range for '{}'", p.key)));
                 }
-                if let (ParamKind::Choice { options }, ParamValue::Choice(_)) = (&p.kind, &p.default) {
-                    if options.is_empty() || options.len() > 32 {
-                        return Err(field("effects.params", format!("'{}' needs 1..=32 options", p.key)));
-                    }
+                if let (ParamKind::Choice { options }, ParamValue::Choice(_)) = (&p.kind, &p.default)
+                    && (options.is_empty() || options.len() > 32)
+                {
+                    return Err(field(
+                        "effects.params",
+                        format!("'{}' needs 1..=32 options", p.key),
+                    ));
                 }
             }
         }
@@ -232,7 +277,10 @@ impl Manifest {
     }
 
     pub fn requested_permissions(&self) -> Vec<Permission> {
-        self.permissions.iter().filter_map(|p| Permission::parse(p)).collect()
+        self.permissions
+            .iter()
+            .filter_map(|p| Permission::parse(p))
+            .collect()
     }
 }
 
@@ -266,7 +314,11 @@ pub(crate) mod tests {
                 params: vec![ParamDescriptor {
                     key: "speed".into(),
                     label: "Speed".into(),
-                    kind: ParamKind::Float { min: 0.0, max: 5.0, step: 0.05 },
+                    kind: ParamKind::Float {
+                        min: 0.0,
+                        max: 5.0,
+                        step: 0.05,
+                    },
                     default: ParamValue::Float(1.0),
                 }],
             }],
@@ -288,19 +340,39 @@ pub(crate) mod tests {
             ("entry outside", Box::new(|m| m.entry = "../evil.wasm".into())),
             ("entry exe", Box::new(|m| m.entry = "plugin.exe".into())),
             ("entry unlisted", Box::new(|m| m.files.clear())),
-            ("unknown perm", Box::new(|m| m.permissions.push("filesystem.all".into()))),
+            (
+                "unknown perm",
+                Box::new(|m| m.permissions.push("filesystem.all".into())),
+            ),
             ("no effects perm", Box::new(|m| m.permissions.clear())),
             ("http url", Box::new(|m| m.repository = "http://evil".into())),
             ("schema", Box::new(|m| m.schema = 9)),
-            ("dup effect", Box::new(|m| {
-                let e = m.effects[0].clone();
-                m.effects.push(e)
-            })),
-            ("bad default", Box::new(|m| m.effects[0].params[0].default = ParamValue::Bool(true))),
-            ("bad hash", Box::new(|m| {
-                m.files.insert("x.md".into(), "zz".into());
-            })),
-            ("self dep", Box::new(|m| m.dependencies.push(Dependency { id: m.id.clone(), version: "1".into() }))),
+            (
+                "dup effect",
+                Box::new(|m| {
+                    let e = m.effects[0].clone();
+                    m.effects.push(e)
+                }),
+            ),
+            (
+                "bad default",
+                Box::new(|m| m.effects[0].params[0].default = ParamValue::Bool(true)),
+            ),
+            (
+                "bad hash",
+                Box::new(|m| {
+                    m.files.insert("x.md".into(), "zz".into());
+                }),
+            ),
+            (
+                "self dep",
+                Box::new(|m| {
+                    m.dependencies.push(Dependency {
+                        id: m.id.clone(),
+                        version: "1".into(),
+                    })
+                }),
+            ),
             ("device kind", Box::new(|m| m.kind = PluginKind::Device)),
         ];
         for (name, mutate) in cases {

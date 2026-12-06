@@ -43,14 +43,20 @@ pub fn build_packets(colors: &[Rgb], seq: u8, out: &mut Vec<Vec<u8>>) {
 
 impl DdpDevice {
     pub fn open(name: &str, address: &str, leds: u16) -> Result<Self, HwError> {
-        let addr = if address.contains(':') { address.to_string() } else { format!("{address}:4048") };
+        let addr = if address.contains(':') {
+            address.to_string()
+        } else {
+            format!("{address}:4048")
+        };
         let target = addr
             .to_socket_addrs()
             .map_err(|e| HwError::Transport(TransportError::Io(e.to_string())))?
             .next()
             .ok_or_else(|| HwError::Transport(TransportError::Io("address did not resolve".into())))?;
-        let sock = UdpSocket::bind(("0.0.0.0", 0)).map_err(|e| HwError::Transport(TransportError::Io(e.to_string())))?;
-        sock.connect(target).map_err(|e| HwError::Transport(TransportError::Io(e.to_string())))?;
+        let sock = UdpSocket::bind(("0.0.0.0", 0))
+            .map_err(|e| HwError::Transport(TransportError::Io(e.to_string())))?;
+        sock.connect(target)
+            .map_err(|e| HwError::Transport(TransportError::Io(e.to_string())))?;
         let mut zone = Zone::linear("strip", "LEDs", leds);
         zone.resizable = Some((1, 4096));
         let info = DeviceInfo {
@@ -59,15 +65,27 @@ impl DdpDevice {
             vendor: "WLED / DDP".into(),
             kind: DeviceKind::LedStrip,
             driver: "ddp".into(),
-            connection: Connection::Network { address: addr.clone() },
+            connection: Connection::Network {
+                address: addr.clone(),
+            },
             support: SupportLevel::Experimental,
             firmware: None,
             zones: vec![zone],
-            capabilities: Capabilities { direct_lighting: true, needs_keepalive: true, ..Default::default() },
+            capabilities: Capabilities {
+                direct_lighting: true,
+                needs_keepalive: true,
+                ..Default::default()
+            },
             settings: vec![],
             notes: vec!["Uses your local network (UDP 4048). Nothing is sent anywhere else.".into()],
         };
-        Ok(Self { sock, key: format!("ddp:{addr}"), info, seq: 1, buf: Vec::new() })
+        Ok(Self {
+            sock,
+            key: format!("ddp:{addr}"),
+            info,
+            seq: 1,
+            buf: Vec::new(),
+        })
     }
 }
 

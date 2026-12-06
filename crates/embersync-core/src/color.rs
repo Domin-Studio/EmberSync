@@ -53,8 +53,12 @@ impl Rgb {
 
     /// Additive blend, saturating.
     #[inline]
-    pub fn add(self, o: Rgb) -> Self {
-        Self::new(self.r.saturating_add(o.r), self.g.saturating_add(o.g), self.b.saturating_add(o.b))
+    pub fn saturating_add(self, o: Rgb) -> Self {
+        Self::new(
+            self.r.saturating_add(o.r),
+            self.g.saturating_add(o.g),
+            self.b.saturating_add(o.b),
+        )
     }
 
     /// HSV to RGB. `h` in degrees (any value, wrapped), `s`/`v` in `0.0..=1.0`.
@@ -76,7 +80,11 @@ impl Rgb {
             4 => (t, p, v),
             _ => (v, p, q),
         };
-        Self::new((r * 255.0 + 0.5) as u8, (g * 255.0 + 0.5) as u8, (b * 255.0 + 0.5) as u8)
+        Self::new(
+            (r * 255.0 + 0.5) as u8,
+            (g * 255.0 + 0.5) as u8,
+            (b * 255.0 + 0.5) as u8,
+        )
     }
 
     /// RGB to HSV (h in degrees, s/v in 0..=1).
@@ -108,7 +116,11 @@ impl Rgb {
     pub fn luminance(self) -> f32 {
         let c = |v: u8| {
             let v = v as f32 / 255.0;
-            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+            if v <= 0.03928 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
         };
         0.2126 * c(self.r) + 0.7152 * c(self.g) + 0.0722 * c(self.b)
     }
@@ -170,7 +182,11 @@ pub fn sample_palette(stops: &[Rgb], t: f32, cyclic: bool) -> Rgb {
         1 => stops[0],
         n => {
             let segs = if cyclic { n } else { n - 1 };
-            let t = if cyclic { t.rem_euclid(1.0) } else { t.clamp(0.0, 1.0) };
+            let t = if cyclic {
+                t.rem_euclid(1.0)
+            } else {
+                t.clamp(0.0, 1.0)
+            };
             let x = t * segs as f32;
             let i = (x as usize).min(segs - 1);
             let a = stops[i];
@@ -205,7 +221,12 @@ mod tests {
 
     #[test]
     fn hsv_roundtrip() {
-        for c in [Rgb::EMBER_CYAN, Rgb::EMBER_PURPLE, Rgb::EMBER_MAGENTA, Rgb::new(12, 200, 99)] {
+        for c in [
+            Rgb::EMBER_CYAN,
+            Rgb::EMBER_PURPLE,
+            Rgb::EMBER_MAGENTA,
+            Rgb::new(12, 200, 99),
+        ] {
             let (h, s, v) = c.to_hsv();
             let back = Rgb::from_hsv(h, s, v);
             assert!((back.r as i16 - c.r as i16).abs() <= 1, "{c:?} -> {back:?}");

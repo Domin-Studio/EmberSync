@@ -6,9 +6,9 @@ EmberSync controls RGB hardware from different manufacturers through one engine,
 effects across all of them, and is growing into a replacement for per-vendor peripheral software
 (DPI, polling rate, headset settings…). No account, no subscription, no telemetry, no ads.
 
-> **Status: early development (v0.1).** The core engine, service, plugin system, theme engine and
-> marketplace client work and are tested; the desktop UI and many device integrations are still
-> being built. See [What works today](#what-works-today) — nothing is claimed that was not tested.
+> **Status: early development (v0.1).** Engine, service, desktop UI, plugin system, theme engine
+> and marketplace work and are tested (115 automated tests + hardware verification). Many device
+> families are still to come. See [What works today](#what-works-today) — nothing is claimed that was not tested.
 
 ## Why
 
@@ -27,12 +27,13 @@ Numbers and methodology: [docs/performance.md](docs/performance.md).
 |---|---|
 | RGB engine | 14 built-in effects (static, gradient, rainbow, waves, comet, twinkle, fire, audio spectrum/pulse, screen ambience, temperature/load), canvas-synchronised across devices, per-device/zone overrides, brightness, profiles |
 | Scheduling | Static colours render once then sleep; frame dedup; per-device I/O workers; ~30 fps on real hardware |
-| Devices — **verified on real hardware** | ASUS Aura USB mainboard (0B05:1939: onboard + ARGB header), Razer Cynosa Lite (lighting, hardware brightness), SteelSeries Aerox 5 Wireless wired (lighting, DPI stages, battery), SteelSeries Arctis Pro Wireless (connection + battery) |
+| Devices — **verified on real hardware** | ASUS Aura USB mainboard (onboard + ARGB header), Razer Cynosa Lite (lighting, hardware brightness), SteelSeries Aerox 5 Wireless (lighting, DPI stages, battery), SteelSeries Arctis Pro Wireless (connection + battery), HyperX QuadCast S (lighting) |
 | Devices — experimental | Other Aura USB mainboard PIDs, Aerox 5 variants/dongle, WLED/DDP network strips — implemented from protocol research, **not** physically tested |
 | Plugins | Sandboxed WebAssembly effects (wasmi): permissions, fuel/memory limits, crash isolation, `.emberplugin` packages, atomic install/update/rollback |
 | Themes | Declarative JSON themes with contrast validation, 6 examples |
 | Marketplace | GitHub-hosted catalogues with ETag caching, rate-limit handling, checksum-verified downloads |
-| UI | In progress |
+| UI | Native-looking desktop app: live effect gallery, dashboard, adaptive device pages, drag-to-arrange layout, profiles, marketplace, theme editor |
+| Marketplace | [Domin-Studio/EmberSync-Marketplace](https://github.com/Domin-Studio/EmberSync-Marketplace) — how to make and submit plugins and themes |
 
 Full device list: [docs/hardware/compatibility.md](docs/hardware/compatibility.md).
 

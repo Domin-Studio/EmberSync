@@ -14,14 +14,21 @@ const MAX_CLIENTS: usize = 8;
 static CLIENTS: AtomicUsize = AtomicUsize::new(0);
 
 pub fn spawn(tx: Sender<Cmd>) {
-    let _ = std::thread::Builder::new().name("ipc-accept".into()).stack_size(128 * 1024).spawn(move || accept_loop(tx));
+    let _ = std::thread::Builder::new()
+        .name("ipc-accept".into())
+        .stack_size(128 * 1024)
+        .spawn(move || accept_loop(tx));
 }
 
 fn accept_loop(tx: Sender<Cmd>) {
     let name = HSTRING::from(pipe_name());
     let mut first = true;
     loop {
-        let flags = if first { PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_DUPLEX };
+        let flags = if first {
+            PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE
+        } else {
+            PIPE_ACCESS_DUPLEX
+        };
         let handle = unsafe {
             CreateNamedPipeW(
                 &name,
@@ -42,13 +49,13 @@ fn accept_loop(tx: Sender<Cmd>) {
         }
         first = false;
         let connected = unsafe { ConnectNamedPipe(handle, None) };
-        if let Err(e) = connected {
-            if e.code() != ERROR_PIPE_CONNECTED.to_hresult() {
-                unsafe {
-                    let _ = windows::Win32::Foundation::CloseHandle(handle);
-                }
-                continue;
+        if let Err(e) = connected
+            && e.code() != ERROR_PIPE_CONNECTED.to_hresult()
+        {
+            unsafe {
+                let _ = windows::Win32::Foundation::CloseHandle(handle);
             }
+            continue;
         }
         if CLIENTS.load(Ordering::Relaxed) >= MAX_CLIENTS {
             unsafe {
@@ -59,10 +66,13 @@ fn accept_loop(tx: Sender<Cmd>) {
         let tx = tx.clone();
         let raw = handle.0 as usize;
         CLIENTS.fetch_add(1, Ordering::Relaxed);
-        let spawned = std::thread::Builder::new().name("ipc-client".into()).stack_size(256 * 1024).spawn(move || {
-            serve(HANDLE(raw as _), tx);
-            CLIENTS.fetch_sub(1, Ordering::Relaxed);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("ipc-client".into())
+            .stack_size(256 * 1024)
+            .spawn(move || {
+                serve(HANDLE(raw as _), tx);
+                CLIENTS.fetch_sub(1, Ordering::Relaxed);
+            });
         if spawned.is_err() {
             CLIENTS.fetch_sub(1, Ordering::Relaxed);
         }
@@ -76,7 +86,12 @@ fn serve(handle: HANDLE, tx: Sender<Cmd>) {
         let req: Request = match read_frame(&mut pipe) {
             Ok(r) => r,
             Err(FrameError::Json(e)) => {
-                let _ = write_frame(&mut pipe, &Response::Error { message: format!("bad request: {e}") });
+                let _ = write_frame(
+                    &mut pipe,
+                    &Response::Error {
+                        message: format!("bad request: {e}"),
+                    },
+                );
                 continue;
             }
             Err(_) => break, // client went away

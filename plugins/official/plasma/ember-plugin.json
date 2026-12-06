@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "studio.domin.plasma",
+  "name": "Plasma",
+  "description": "Classic demoscene plasma: interfering waves of colour that never quite repeat.",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "min_embersync": "0.1.0",
+  "platforms": ["any"],
+  "type": "effect",
+  "permissions": ["effects.register"],
+  "dependencies": [],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/Domin-Studio/EmberSync",
+  "changelog": "CHANGELOG.md",
+  "license": "MIT OR Apache-2.0",
+  "effects": [
+    {
+      "id": "plasma",
+      "name": "Plasma",
+      "description": "Interfering colour waves",
+      "category": "Ambient",
+      "params": [
+        { "key": "palette", "label": "Colours", "kind": { "type": "palette", "max_colors": 8 }, "default": { "type": "palette", "value": ["#ff2da6", "#8b5cff", "#00c2ff", "#00ffa3"] } },
+        { "key": "speed", "label": "Speed", "kind": { "type": "float", "min": 0.0, "max": 3.0, "step": 0.05 }, "default": { "type": "float", "value": 0.8 } },
+        { "key": "scale", "label": "Scale", "kind": { "type": "float", "min": 0.3, "max": 3.0, "step": 0.05 }, "default": { "type": "float", "value": 1.0 } }
+      ]
+    }
+  ]
+}

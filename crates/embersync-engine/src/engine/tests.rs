@@ -36,7 +36,10 @@ fn test_dev(id: &str, leds: u16, probe: &Probe) -> Box<dyn Driver> {
             connection: Connection::Mock,
             support: SupportLevel::Simulated,
             firmware: None,
-            zones: vec![Zone::linear("a", "A", leds / 2), Zone::linear("b", "B", leds - leds / 2)],
+            zones: vec![
+                Zone::linear("a", "A", leds / 2),
+                Zone::linear("b", "B", leds - leds / 2),
+            ],
             capabilities: Capabilities::default(),
             settings: vec![],
             notes: vec![],
@@ -61,7 +64,9 @@ impl Driver for TestDev {
     }
     fn set_colors(&mut self, colors: &[Rgb]) -> Result<(), HwError> {
         if self.unplugged.load(Ordering::Relaxed) {
-            return Err(HwError::Transport(embersync_hw::transport::TransportError::Disconnected));
+            return Err(HwError::Transport(
+                embersync_hw::transport::TransportError::Disconnected,
+            ));
         }
         self.writes.fetch_add(1, Ordering::Relaxed);
         *self.last.lock().unwrap() = colors.to_vec();
@@ -70,7 +75,11 @@ impl Driver for TestDev {
 }
 
 fn solid(c: Rgb) -> LightingState {
-    LightingState { base: EffectSpec::new("builtin:static").with("color", ParamValue::Color(c)), overrides: vec![], brightness: 100 }
+    LightingState {
+        base: EffectSpec::new("builtin:static").with("color", ParamValue::Color(c)),
+        overrides: vec![],
+        brightness: 100,
+    }
 }
 
 fn engine_with(lighting: LightingState) -> Engine {
@@ -94,7 +103,11 @@ fn static_effect_renders_once_then_sleeps() {
         assert_eq!(e.tick(now + Duration::from_millis(i * 40)), None);
     }
     e.flush_io();
-    assert_eq!(p.writes.load(Ordering::Relaxed), 1, "identical frames must not be resent");
+    assert_eq!(
+        p.writes.load(Ordering::Relaxed),
+        1,
+        "identical frames must not be resent"
+    );
     assert_eq!(p.last.lock().unwrap()[0], Rgb::new(10, 20, 30));
 }
 
@@ -147,7 +160,10 @@ fn brightness_scales_output() {
 fn zone_override_applies_only_to_that_zone() {
     let mut l = solid(Rgb::new(255, 0, 0));
     l.overrides.push(Assignment {
-        target: Target::Zone { device: DeviceId("d1".into()), zone: "b".into() },
+        target: Target::Zone {
+            device: DeviceId("d1".into()),
+            zone: "b".into(),
+        },
         spec: EffectSpec::new("builtin:static").with("color", ParamValue::Color(Rgb::new(0, 0, 255))),
     });
     let mut e = engine_with(l);
@@ -157,7 +173,15 @@ fn zone_override_applies_only_to_that_zone() {
     e.tick(Instant::now());
     e.flush_io();
     let last = p.last.lock().unwrap().clone();
-    assert_eq!(last, vec![Rgb::new(255, 0, 0), Rgb::new(255, 0, 0), Rgb::new(0, 0, 255), Rgb::new(0, 0, 255)]);
+    assert_eq!(
+        last,
+        vec![
+            Rgb::new(255, 0, 0),
+            Rgb::new(255, 0, 0),
+            Rgb::new(0, 0, 255),
+            Rgb::new(0, 0, 255)
+        ]
+    );
 }
 
 #[test]
@@ -174,7 +198,13 @@ fn spatial_effect_is_synchronised_across_devices() {
     for id in ["a", "b"] {
         e.handle(Request::SetPlacement {
             device: DeviceId(id.into()),
-            placement: Placement { x: 0.0, y: if id == "a" { 0.0 } else { 0.5 }, w: 1.0, h: 0.2, rotation: 0 },
+            placement: Placement {
+                x: 0.0,
+                y: if id == "a" { 0.0 } else { 0.5 },
+                w: 1.0,
+                h: 0.2,
+                rotation: 0,
+            },
         });
     }
     e.tick(Instant::now());
@@ -247,11 +277,28 @@ fn device_settings_are_validated_and_stored_in_profile() {
     cfg.demo_devices = true;
     let mut e = Engine::new(cfg, None, false);
     let mouse = DeviceId("mock:mouse".into());
-    let ok = SettingValue::DpiStages(DpiStages { stages: vec![800, 1600], active: 0 });
-    assert_eq!(e.handle(Request::SetDeviceSetting { device: mouse.clone(), key: keys::DPI_STAGES.into(), value: ok.clone() }), Response::Ok);
-    let bad = SettingValue::DpiStages(DpiStages { stages: vec![99_999], active: 0 });
+    let ok = SettingValue::DpiStages(DpiStages {
+        stages: vec![800, 1600],
+        active: 0,
+    });
+    assert_eq!(
+        e.handle(Request::SetDeviceSetting {
+            device: mouse.clone(),
+            key: keys::DPI_STAGES.into(),
+            value: ok.clone()
+        }),
+        Response::Ok
+    );
+    let bad = SettingValue::DpiStages(DpiStages {
+        stages: vec![99_999],
+        active: 0,
+    });
     assert!(matches!(
-        e.handle(Request::SetDeviceSetting { device: mouse.clone(), key: keys::DPI_STAGES.into(), value: bad }),
+        e.handle(Request::SetDeviceSetting {
+            device: mouse.clone(),
+            key: keys::DPI_STAGES.into(),
+            value: bad
+        }),
         Response::Error { .. }
     ));
     let cfg = e.take_dirty_config().expect("dirty");
@@ -274,7 +321,11 @@ fn foreground_app_switches_profile_and_restores() {
 
 #[test]
 fn missing_plugin_effect_falls_back_with_warning() {
-    let mut e = engine_with(LightingState { base: EffectSpec::new("plugin:gone/fx"), overrides: vec![], brightness: 100 });
+    let mut e = engine_with(LightingState {
+        base: EffectSpec::new("plugin:gone/fx"),
+        overrides: vec![],
+        brightness: 100,
+    });
     let p = Probe::default();
     e.add_driver(test_dev("d", 2, &p));
     e.rebuild();
@@ -289,7 +340,10 @@ fn disabled_device_receives_nothing() {
     let mut e = engine_with(solid(Rgb::WHITE));
     let p = Probe::default();
     e.add_driver(test_dev("d", 2, &p));
-    e.handle(Request::SetDeviceEnabled { device: DeviceId("d".into()), enabled: false });
+    e.handle(Request::SetDeviceEnabled {
+        device: DeviceId("d".into()),
+        enabled: false,
+    });
     e.tick(Instant::now());
     e.flush_io();
     assert_eq!(p.writes.load(Ordering::Relaxed), 0);
@@ -305,13 +359,28 @@ fn every_request_is_handled_without_panicking() {
         Request::GetState,
         Request::GetFrame,
         Request::ListEffects,
-        Request::ResizeZone { device: dev.clone(), zone: "strip".into(), leds: 120 },
-        Request::ResizeZone { device: dev.clone(), zone: "strip".into(), leds: 9999 },
+        Request::ResizeZone {
+            device: dev.clone(),
+            zone: "strip".into(),
+            leds: 120,
+        },
+        Request::ResizeZone {
+            device: dev.clone(),
+            zone: "strip".into(),
+            leds: 9999,
+        },
         Request::Identify { device: dev.clone() },
-        Request::RenameDevice { device: dev.clone(), name: "  Desk strip ".into() },
+        Request::RenameDevice {
+            device: dev.clone(),
+            name: "  Desk strip ".into(),
+        },
         Request::ActivateProfile { id: "nope".into() },
         Request::DeleteProfile { id: "music".into() },
-        Request::SetDeviceSetting { device: DeviceId("ghost".into()), key: "x".into(), value: SettingValue::Bool(true) },
+        Request::SetDeviceSetting {
+            device: DeviceId("ghost".into()),
+            key: "x".into(),
+            value: SettingValue::Bool(true),
+        },
         Request::GetDiagnostics,
         Request::Rescan,
     ];
@@ -321,5 +390,8 @@ fn every_request_is_handled_without_panicking() {
         e.flush_io();
     }
     let st = e.state();
-    assert_eq!(st.devices.iter().find(|d| d.info.id == dev).unwrap().display_name, "Desk strip");
+    assert_eq!(
+        st.devices.iter().find(|d| d.info.id == dev).unwrap().display_name,
+        "Desk strip"
+    );
 }

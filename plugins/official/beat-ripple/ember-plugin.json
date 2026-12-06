@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "studio.domin.beat-ripple",
+  "name": "Beat Ripple",
+  "description": "Every bass hit in your music sends a ring of colour out from the centre.",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "min_embersync": "0.1.0",
+  "platforms": ["any"],
+  "type": "effect",
+  "permissions": ["effects.register", "audio.read"],
+  "dependencies": [],
+  "entry": "plugin.wasm",
+  "repository": "https://github.com/Domin-Studio/EmberSync",
+  "changelog": "CHANGELOG.md",
+  "license": "MIT OR Apache-2.0",
+  "effects": [
+    {
+      "id": "beat-ripple",
+      "name": "Beat Ripple",
+      "description": "Rings on every beat",
+      "category": "Audio",
+      "params": [
+        { "key": "palette", "label": "Colours", "kind": { "type": "palette", "max_colors": 8 }, "default": { "type": "palette", "value": ["#ff2da6", "#8b5cff", "#00c2ff"] } },
+        { "key": "sensitivity", "label": "Sensitivity", "kind": { "type": "float", "min": 0.2, "max": 3.0, "step": 0.05 }, "default": { "type": "float", "value": 1.0 } },
+        { "key": "speed", "label": "Ring speed", "kind": { "type": "float", "min": 0.2, "max": 3.0, "step": 0.05 }, "default": { "type": "float", "value": 1.0 } }
+      ]
+    }
+  ]
+}

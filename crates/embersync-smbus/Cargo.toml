@@ -1,0 +1,28 @@
+[package]
+name = "embersync-smbus"
+description = "EmberSync elevated SMBus helper: RAM lighting through the signed PawnIO driver"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "embersync-smbus"
+path = "src/main.rs"
+
+[dependencies]
+embersync-core.workspace = true
+embersync-hw.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+sha2.workspace = true
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading"]
+
+[lints]
+workspace = true

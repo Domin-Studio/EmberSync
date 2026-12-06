@@ -49,7 +49,10 @@ pub struct Release {
 
 impl Release {
     pub fn download_url(&self, repo: &str) -> String {
-        format!("https://github.com/{repo}/releases/download/{}/{}", self.tag, self.asset)
+        format!(
+            "https://github.com/{repo}/releases/download/{}/{}",
+            self.tag, self.asset
+        )
     }
 }
 
@@ -137,7 +140,12 @@ impl Catalogue {
     }
 
     pub fn categories(&self) -> Vec<String> {
-        let mut c: Vec<String> = self.entries.iter().map(|e| e.category.clone()).filter(|c| !c.is_empty()).collect();
+        let mut c: Vec<String> = self
+            .entries
+            .iter()
+            .map(|e| e.category.clone())
+            .filter(|c| !c.is_empty())
+            .collect();
         c.sort();
         c.dedup();
         c
@@ -158,24 +166,37 @@ pub struct UpstreamRelease {
 
 impl UpstreamRelease {
     pub fn from_github_json(bytes: &[u8], asset_suffix: &str) -> Result<Option<Self>, MarketError> {
-        let v: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| MarketError::Invalid(e.to_string()))?;
+        let v: serde_json::Value =
+            serde_json::from_slice(bytes).map_err(|e| MarketError::Invalid(e.to_string()))?;
         let tag = v["tag_name"].as_str().unwrap_or_default().to_string();
         if v["draft"].as_bool() == Some(true) || v["prerelease"].as_bool() == Some(true) {
             return Ok(None);
         }
         let Some(asset) = v["assets"].as_array().and_then(|a| {
-            a.iter().find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(asset_suffix)))
+            a.iter()
+                .find(|x| x["name"].as_str().is_some_and(|n| n.ends_with(asset_suffix)))
         }) else {
             return Ok(None);
         };
-        let sha256 = asset["digest"].as_str().and_then(|d| d.strip_prefix("sha256:")).map(str::to_string);
+        let sha256 = asset["digest"]
+            .as_str()
+            .and_then(|d| d.strip_prefix("sha256:"))
+            .map(str::to_string);
         Ok(Some(Self {
             version: tag.trim_start_matches('v').to_string(),
             tag,
-            asset_url: asset["browser_download_url"].as_str().unwrap_or_default().to_string(),
+            asset_url: asset["browser_download_url"]
+                .as_str()
+                .unwrap_or_default()
+                .to_string(),
             size: asset["size"].as_u64().unwrap_or(0),
             sha256,
-            body: v["body"].as_str().unwrap_or_default().chars().take(4000).collect(),
+            body: v["body"]
+                .as_str()
+                .unwrap_or_default()
+                .chars()
+                .take(4000)
+                .collect(),
         }))
     }
 }

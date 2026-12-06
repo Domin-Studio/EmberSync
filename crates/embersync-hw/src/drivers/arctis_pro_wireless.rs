@@ -121,7 +121,8 @@ mod tests {
     #[test]
     fn sidetone_then_save() {
         let m = MockTransport::new();
-        let mut d = ArctisProWireless::open(m.clone(), "k".into(), 0x1038, 0x1290, SupportLevel::Experimental);
+        let mut d =
+            ArctisProWireless::open(m.clone(), "k".into(), 0x1038, 0x1290, SupportLevel::Experimental);
         d.apply_setting(keys::SIDETONE, &SettingValue::Int(4)).unwrap();
         let s = m.sent();
         let Sent::Write(a) = &s[0] else { panic!() };
@@ -135,7 +136,8 @@ mod tests {
     #[test]
     fn status_and_battery() {
         let m = MockTransport::new();
-        let mut d = ArctisProWireless::open(m.clone(), "k".into(), 0x1038, 0x1290, SupportLevel::Experimental);
+        let mut d =
+            ArctisProWireless::open(m.clone(), "k".into(), 0x1038, 0x1290, SupportLevel::Experimental);
         m.push_read(&[0x04, 0x00]);
         m.push_read(&[0x03]);
         let s = d.read_status().unwrap();

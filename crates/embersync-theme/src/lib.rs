@@ -4,7 +4,9 @@
 //! the UI keeps a "revert in 15 s" confirmation plus a tray/command-line reset as recovery.
 
 use embersync_core::Rgb;
-use embersync_plugin::package::{Archive, Limits, PackageError, read_archive, safe_relative_path, sha256_hex};
+use embersync_plugin::package::{
+    Archive, Limits, PackageError, read_archive, safe_relative_path, sha256_hex,
+};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -60,7 +62,11 @@ pub struct Typography {
 
 impl Default for Typography {
     fn default() -> Self {
-        Self { scale: 1.0, font: None, monospace_values: false }
+        Self {
+            scale: 1.0,
+            font: None,
+            monospace_values: false,
+        }
     }
 }
 
@@ -81,7 +87,13 @@ pub struct Components {
 
 impl Default for Components {
     fn default() -> Self {
-        Self { corner_radius: 8, border_width: 1.0, spacing: 1.0, accent_gradient: true, shadows: true }
+        Self {
+            corner_radius: 8,
+            border_width: 1.0,
+            spacing: 1.0,
+            accent_gradient: true,
+            shadows: true,
+        }
     }
 }
 
@@ -168,7 +180,8 @@ impl Theme {
             return f("description", "too long");
         }
         Version::parse(&self.version).map_err(|e| ThemeError::Field("version", e.to_string()))?;
-        let min = Version::parse(&self.min_embersync).map_err(|e| ThemeError::Field("min_embersync", e.to_string()))?;
+        let min = Version::parse(&self.min_embersync)
+            .map_err(|e| ThemeError::Field("min_embersync", e.to_string()))?;
         if min > Version::parse(app_version).unwrap_or(Version::new(0, 0, 0)) {
             return f("min_embersync", "theme needs a newer EmberSync");
         }
@@ -177,8 +190,14 @@ impl Theme {
             return f("typography.scale", "must be 0.8..=1.4");
         }
         let c = &self.components;
-        if c.corner_radius > 16 || !(0.0..=3.0).contains(&c.border_width) || !(0.75..=1.5).contains(&c.spacing) {
-            return f("components", "corner_radius 0..=16, border_width 0..=3, spacing 0.75..=1.5");
+        if c.corner_radius > 16
+            || !(0.0..=3.0).contains(&c.border_width)
+            || !(0.75..=1.5).contains(&c.spacing)
+        {
+            return f(
+                "components",
+                "corner_radius 0..=16, border_width 0..=3, spacing 0.75..=1.5",
+            );
         }
         if !(0.0..=1.0).contains(&self.background.image_opacity) {
             return f("background.image_opacity", "must be 0..=1");
@@ -188,8 +207,18 @@ impl Theme {
             ("text on background", p.text, p.background, MIN_TEXT_CONTRAST),
             ("text on surface", p.text, p.surface, MIN_TEXT_CONTRAST),
             ("text on sidebar", p.text, p.sidebar, MIN_TEXT_CONTRAST),
-            ("muted text on surface", p.text_muted, p.surface, MIN_MUTED_CONTRAST),
-            ("button text on button", p.button_text, p.button, MIN_BUTTON_CONTRAST),
+            (
+                "muted text on surface",
+                p.text_muted,
+                p.surface,
+                MIN_MUTED_CONTRAST,
+            ),
+            (
+                "button text on button",
+                p.button_text,
+                p.button,
+                MIN_BUTTON_CONTRAST,
+            ),
         ];
         for (what, fg, bg, min) in checks {
             let r = fg.contrast_ratio(bg);
@@ -197,15 +226,21 @@ impl Theme {
                 return Err(ThemeError::Contrast(format!("{what}: {r:.2}:1 (needs {min}:1)")));
             }
         }
-        for asset in [&t.font, &self.background.image, &self.preview].into_iter().flatten() {
+        for asset in [&t.font, &self.background.image, &self.preview]
+            .into_iter()
+            .flatten()
+        {
             if !safe_relative_path(asset) || !self.files.contains_key(asset) {
-                return Err(ThemeError::Field("assets", format!("'{asset}' must be a file listed in 'files'")));
+                return Err(ThemeError::Field(
+                    "assets",
+                    format!("'{asset}' must be a file listed in 'files'"),
+                ));
             }
         }
-        if let Some(font) = &t.font {
-            if !(font.ends_with(".ttf") || font.ends_with(".otf")) {
-                return f("typography.font", "must be .ttf or .otf");
-            }
+        if let Some(font) = &t.font
+            && !(font.ends_with(".ttf") || font.ends_with(".otf"))
+        {
+            return f("typography.font", "must be .ttf or .otf");
         }
         for (path, hash) in &self.files {
             if !safe_relative_path(path) || hash.len() != 64 {
@@ -228,6 +263,8 @@ pub fn builtin() -> Vec<Theme> {
         include_str!("../../../themes/midnight.json"),
         include_str!("../../../themes/minimal.json"),
         include_str!("../../../themes/rgb-neon.json"),
+        include_str!("../../../themes/high-contrast.json"),
+        include_str!("../../../themes/colour-blind.json"),
     ]
     .iter()
     .filter_map(|s| serde_json::from_str(s).ok())
@@ -248,14 +285,20 @@ pub fn validate_package(bytes: &[u8], app_version: &str) -> Result<(Theme, Archi
 }
 
 fn validate_archive(archive: Archive, app_version: &str) -> Result<(Theme, Archive), ThemeError> {
-    let raw = archive.files.get(THEME_FILE).ok_or_else(|| PackageError::Missing(THEME_FILE.into()))?;
+    let raw = archive
+        .files
+        .get(THEME_FILE)
+        .ok_or_else(|| PackageError::Missing(THEME_FILE.into()))?;
     let theme = Theme::parse(raw)?;
     theme.validate(app_version)?;
     for (path, bytes) in &archive.files {
         if path == THEME_FILE {
             continue;
         }
-        let want = theme.files.get(path).ok_or_else(|| PackageError::Unlisted(path.clone()))?;
+        let want = theme
+            .files
+            .get(path)
+            .ok_or_else(|| PackageError::Unlisted(path.clone()))?;
         if !sha256_hex(bytes).eq_ignore_ascii_case(want) {
             return Err(PackageError::Integrity(path.clone()).into());
         }
@@ -272,7 +315,10 @@ fn validate_archive(archive: Archive, app_version: &str) -> Result<(Theme, Archi
 pub fn validate_json(bytes: &[u8], app_version: &str) -> Result<Theme, ThemeError> {
     let t = Theme::parse(bytes)?;
     if !t.files.is_empty() {
-        return Err(ThemeError::Field("files", "a bare JSON theme cannot reference asset files; import the .embertheme package".into()));
+        return Err(ThemeError::Field(
+            "files",
+            "a bare JSON theme cannot reference asset files; import the .embertheme package".into(),
+        ));
     }
     t.validate(app_version)?;
     Ok(t)
@@ -311,7 +357,10 @@ pub fn install(root: &Path, theme: &Theme, archive: &Archive) -> Result<PathBuf,
 
 pub fn install_json(root: &Path, theme: &Theme) -> Result<PathBuf, ThemeError> {
     let mut a = Archive::default();
-    a.files.insert(THEME_FILE.into(), serde_json::to_vec_pretty(theme).map_err(|e| ThemeError::Io(e.to_string()))?);
+    a.files.insert(
+        THEME_FILE.into(),
+        serde_json::to_vec_pretty(theme).map_err(|e| ThemeError::Io(e.to_string()))?,
+    );
     install(root, theme, &a)
 }
 
@@ -325,10 +374,16 @@ pub fn uninstall(root: &Path, id: &str) -> Result<(), ThemeError> {
 
 /// Built-ins followed by valid installed themes. Invalid installed themes are skipped and reported.
 pub fn list(root: &Path, app_version: &str) -> (Vec<InstalledTheme>, Vec<String>) {
-    let mut out: Vec<InstalledTheme> = builtin().into_iter().map(|theme| InstalledTheme { theme, dir: None }).collect();
+    let mut out: Vec<InstalledTheme> = builtin()
+        .into_iter()
+        .map(|theme| InstalledTheme { theme, dir: None })
+        .collect();
     let mut errors = Vec::new();
     if let Ok(rd) = std::fs::read_dir(root) {
-        let mut dirs: Vec<_> = rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).collect();
+        let mut dirs: Vec<_> = rd
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+            .collect();
         dirs.sort_by_key(|e| e.file_name());
         for d in dirs {
             if d.file_name().to_string_lossy().starts_with('.') {
@@ -338,7 +393,10 @@ pub fn list(root: &Path, app_version: &str) -> (Vec<InstalledTheme>, Vec<String>
                 .map_err(ThemeError::from)
                 .and_then(|a| validate_archive(a, app_version));
             match res {
-                Ok((theme, _)) => out.push(InstalledTheme { theme, dir: Some(d.path()) }),
+                Ok((theme, _)) => out.push(InstalledTheme {
+                    theme,
+                    dir: Some(d.path()),
+                }),
                 Err(e) => errors.push(format!("{}: {e}", d.file_name().to_string_lossy())),
             }
         }
@@ -350,14 +408,21 @@ pub fn list(root: &Path, app_version: &str) -> (Vec<InstalledTheme>, Vec<String>
 pub fn export(theme: &Theme, dir: Option<&Path>) -> Result<Vec<u8>, ThemeError> {
     let mut t = theme.clone();
     let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
-    for asset in [&t.typography.font, &t.background.image, &t.preview].into_iter().flatten() {
+    for asset in [&t.typography.font, &t.background.image, &t.preview]
+        .into_iter()
+        .flatten()
+    {
         let d = dir.ok_or_else(|| ThemeError::Field("assets", "theme assets not found".into()))?;
-        files.insert(asset.clone(), std::fs::read(d.join(asset)).map_err(|e| ThemeError::Io(e.to_string()))?);
+        files.insert(
+            asset.clone(),
+            std::fs::read(d.join(asset)).map_err(|e| ThemeError::Io(e.to_string()))?,
+        );
     }
     t.files = files.iter().map(|(k, v)| (k.clone(), sha256_hex(v))).collect();
     let json = serde_json::to_vec_pretty(&t).map_err(|e| ThemeError::Io(e.to_string()))?;
     Ok(embersync_plugin::package::write_zip(
-        std::iter::once((THEME_FILE, json.as_slice())).chain(files.iter().map(|(k, v)| (k.as_str(), v.as_slice()))),
+        std::iter::once((THEME_FILE, json.as_slice()))
+            .chain(files.iter().map(|(k, v)| (k.as_str(), v.as_slice()))),
     )?)
 }
 
@@ -368,12 +433,31 @@ mod tests {
     #[test]
     fn all_builtins_parse_and_validate() {
         let b = builtin();
-        assert_eq!(b.len(), 6, "a built-in theme failed to parse");
+        assert_eq!(b.len(), 8, "a built-in theme failed to parse");
         for t in &b {
             t.validate("0.1.0").unwrap_or_else(|e| panic!("{}: {e}", t.id));
         }
         assert!(b.iter().any(|t| t.id == DEFAULT_THEME));
         assert!(b.iter().any(|t| t.mode == Mode::Light));
+    }
+
+    #[test]
+    fn official_marketplace_themes_validate() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/official");
+        let mut n = 0;
+        for e in std::fs::read_dir(&dir).unwrap() {
+            let path = e.unwrap().path();
+            if !path.is_dir() {
+                continue; // README.md
+            }
+            let bytes = std::fs::read(path.join(THEME_FILE)).unwrap();
+            let t = validate_json(&bytes, "0.1.0").unwrap_or_else(|e| panic!("{e}"));
+            assert!(t.id.starts_with("studio.domin."), "{}", t.id);
+            let pkg = export(&t, None).unwrap();
+            validate_package(&pkg, "0.1.0").unwrap();
+            n += 1;
+        }
+        assert!(n >= 8);
     }
 
     #[test]
@@ -410,9 +494,15 @@ mod tests {
         install(dir.path(), &back, &archive).unwrap();
         let (list, errs) = list(dir.path(), "0.1.0");
         assert!(errs.is_empty(), "{errs:?}");
-        assert!(list.iter().any(|i| i.theme.id == "com.test.mytheme" && i.dir.is_some()));
+        assert!(
+            list.iter()
+                .any(|i| i.theme.id == "com.test.mytheme" && i.dir.is_some())
+        );
         uninstall(dir.path(), "com.test.mytheme").unwrap();
-        assert!(uninstall(dir.path(), DEFAULT_THEME).is_err(), "built-ins cannot be removed");
+        assert!(
+            uninstall(dir.path(), DEFAULT_THEME).is_err(),
+            "built-ins cannot be removed"
+        );
     }
 
     #[test]
@@ -424,7 +514,14 @@ mod tests {
 
     #[test]
     fn executable_files_rejected_in_package() {
-        let pkg = embersync_plugin::package::write_zip([("ember-theme.json", b"{}".as_slice()), ("evil.dll", b"MZ".as_slice())].into_iter()).unwrap();
+        let pkg = embersync_plugin::package::write_zip(
+            [
+                ("ember-theme.json", b"{}".as_slice()),
+                ("evil.dll", b"MZ".as_slice()),
+            ]
+            .into_iter(),
+        )
+        .unwrap();
         assert!(validate_package(&pkg, "0.1.0").is_err());
     }
 }

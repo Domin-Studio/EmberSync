@@ -45,7 +45,11 @@ pub struct Params<'a> {
 impl Params<'_> {
     fn get(&self, key: &str) -> Option<ParamValue> {
         let d = self.desc.iter().find(|d| d.key == key)?;
-        self.spec.params.get(key).and_then(|v| d.sanitize(v)).or_else(|| Some(d.default.clone()))
+        self.spec
+            .params
+            .get(key)
+            .and_then(|v| d.sanitize(v))
+            .or_else(|| Some(d.default.clone()))
     }
     pub fn f(&self, key: &str) -> f32 {
         match self.get(key) {

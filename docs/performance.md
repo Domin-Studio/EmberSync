@@ -22,6 +22,25 @@ seconds since boot (not a controlled benchmark of SignalRGB — just what it was
 The UI process is not included above (it is closed when not in use); its numbers will be added
 when the UI lands.
 
+## Elevated helper (RAM lighting + motherboard sensors)
+
+Measured 2026-12-06 with 9 real devices including 4 Crucial Ballistix sticks; CPU time from
+`Get-Process` over 30 s, UI closed.
+
+| Case | Service | Helper (`embersync-smbus`) |
+|---|---|---|
+| Static colour, sensors not polled | **0.000 s** | **0.000 s** |
+| Animated wave, RAM at 30 fps (before the fix) | 0.9 s (3 %) | **19.5 s (65 % of one core)** |
+| Animated wave, RAM capped at 10 fps + unchanged planes skipped | 0.19 s (0.6 %) | **5.1 s (17 % of one core)** |
+
+Why: every RAM frame is 6 SMBus transactions per stick (~7 ms on the 100 kHz bus), and PawnIO's
+SMBus module busy-waits for each one, so CPU time follows bus time. Earlier measurements covered
+only the service process and missed this. Next step: a user-selectable RAM refresh
+(smooth / eco / static), see the roadmap.
+
+Sensor polling (fans + temperatures, ~70 register reads every 2 s) runs only while the UI is open
+or a temperature effect is active; with the UI closed the helper is idle (first row).
+
 ## Findings that changed the design
 
 1. **Serialized device I/O capped the frame rate.** Measured per-device `set_colors` latency:
@@ -55,5 +74,25 @@ $p = Get-Process embersync-service; $c0 = $p.TotalProcessorTime; Start-Sleep 30;
 
 - Long-running stability (24 h+ memory trend) — scripted with `embersync-ctl stats 86400`.
 - Audio spectrum and screen ambience CPU (providers implemented; not yet benchmarked).
-- Plugin overhead with 1/5/10 plugins (benchmark harness planned in `embersync-plugin`).
-- UI process memory and GPU use while open/minimised.
+
+## Later measurements (2026-12-06, same machine)
+
+| Scenario | Result |
+|---|---|
+| Static colour, 5 devices incl. HyperX QuadCast S (needs a 1 s keep-alive) | **16 ms CPU in 30 s = 0.05 % of one core**; 17.3 MB WS / 3.3 MB private |
+| Same with a 100 ms keep-alive (OpenRGB's interval) | 594 ms CPU in 30 s = 2 % of one core — why EmberSync uses 1 s |
+| Aurora WASM plugin driving 4 real devices | 31 fps, 63 µs per frame; service 16.4 MB WS / 5.0 MB private with 2 plugins loaded |
+| Plugin render cost, 300 LEDs | built-in rainbow 4.4 µs/frame; one WASM effect ≈105–112 µs/frame; scales linearly (10 instances ≈1.1 ms) |
+| Plugin load (validate + compile) | 0.9 ms; instantiate 0.4–1.5 ms |
+| Plugin package sizes | Aurora 13.9 KB, CPU Heat 9.5 KB, Audio Bars 10.8 KB |
+
+### UI process (only while the window is open)
+
+| Renderer | Working set | Private |
+|---|---|---|
+| OpenGL (glow, shipped) | ~100–107 MB | ~170–200 MB |
+| wgpu / Direct3D 12 (tested, rejected) | 172 MB | 463 MB |
+
+Most of the UI's memory is the GPU driver (`atio6axx.dll`, AMD's OpenGL driver, alone maps 80 MB).
+Closing the window frees all of it; lighting keeps running in the service. A lighter renderer
+(Direct3D 11 or software) is on the roadmap.

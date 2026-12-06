@@ -4,13 +4,13 @@
 //! Framing: 4-byte little-endian length followed by a JSON document. Request/response only — the UI
 //! asks for state when it is visible, so the service does no work for a closed UI.
 
+use crate::Rgb;
 use crate::config::{NetworkDevice, OpenRgbBridge, RenderSettings};
 use crate::device::{DeviceId, DeviceInfo};
 use crate::effect::{EffectDescriptor, LightingState};
 use crate::layout::Placement;
 use crate::profile::Profile;
 use crate::settings::SettingValue;
-use crate::Rgb;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -32,33 +32,88 @@ pub fn pipe_name() -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Request {
-    Hello { client: String, protocol: u32 },
+    Hello {
+        client: String,
+        protocol: u32,
+    },
     GetState,
     /// Current LED colours for the preview, only sent while the Layout/Home page is visible.
     GetFrame,
     ListEffects,
-    SetLighting { lighting: LightingState },
-    SetBrightness { brightness: u8 },
-    ActivateProfile { id: String },
-    SaveProfile { profile: Profile },
-    DeleteProfile { id: String },
-    SetDeviceSetting { device: DeviceId, key: String, value: SettingValue },
-    RefreshDeviceStatus { device: DeviceId },
-    SetPlacement { device: DeviceId, placement: Placement },
-    ResizeZone { device: DeviceId, zone: String, leds: u16 },
-    SetDeviceEnabled { device: DeviceId, enabled: bool },
-    RenameDevice { device: DeviceId, name: String },
-    Identify { device: DeviceId },
+    SetLighting {
+        lighting: LightingState,
+    },
+    SetBrightness {
+        brightness: u8,
+    },
+    ActivateProfile {
+        id: String,
+    },
+    SaveProfile {
+        profile: Profile,
+    },
+    DeleteProfile {
+        id: String,
+    },
+    SetDeviceSetting {
+        device: DeviceId,
+        key: String,
+        value: SettingValue,
+    },
+    RefreshDeviceStatus {
+        device: DeviceId,
+    },
+    SetPlacement {
+        device: DeviceId,
+        placement: Placement,
+    },
+    ResizeZone {
+        device: DeviceId,
+        zone: String,
+        leds: u16,
+    },
+    SetDeviceEnabled {
+        device: DeviceId,
+        enabled: bool,
+    },
+    RenameDevice {
+        device: DeviceId,
+        name: String,
+    },
+    Identify {
+        device: DeviceId,
+    },
     Rescan,
-    SetNetworkDevices { devices: Vec<NetworkDevice> },
-    SetOpenRgb { bridge: OpenRgbBridge },
-    SetRender { render: RenderSettings },
-    SetDemoDevices { enabled: bool },
+    SetNetworkDevices {
+        devices: Vec<NetworkDevice>,
+    },
+    SetOpenRgb {
+        bridge: OpenRgbBridge,
+    },
+    SetRender {
+        render: RenderSettings,
+    },
+    SetDemoDevices {
+        enabled: bool,
+    },
+    SetRamLighting {
+        enabled: bool,
+    },
     ReloadPlugins,
-    SetPluginEnabled { id: String, enabled: bool },
-    SetPluginPermissions { id: String, granted: Vec<String> },
-    SetDeveloperMode { enabled: bool },
-    GetPluginLog { id: String },
+    SetPluginEnabled {
+        id: String,
+        enabled: bool,
+    },
+    SetPluginPermissions {
+        id: String,
+        granted: Vec<String>,
+    },
+    SetDeveloperMode {
+        enabled: bool,
+    },
+    GetPluginLog {
+        id: String,
+    },
     GetDiagnostics,
     Shutdown,
 }
@@ -129,10 +184,36 @@ pub struct ServiceState {
     pub openrgb: OpenRgbBridge,
     pub render: RenderSettings,
     pub demo_devices: bool,
+    pub ram_lighting: bool,
     pub developer_mode: bool,
     pub plugins: Vec<PluginSummary>,
     pub stats: EngineStats,
     pub warnings: Vec<String>,
+    /// Motherboard fans and temperatures (read-only), when the elevated helper provides them.
+    #[serde(default)]
+    pub hw_sensors: Option<HwSensors>,
+}
+
+/// Motherboard monitoring read by the elevated helper. Read-only: EmberSync never controls fans.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HwSensors {
+    pub chip: String,
+    pub fans: Vec<FanReading>,
+    pub temps: Vec<TempReading>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FanReading {
+    /// Chip pin name, e.g. `CPUFAN`.
+    pub name: String,
+    /// `Some(0)` = stopped or nothing connected; `None` = no valid reading.
+    pub rpm: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TempReading {
+    pub name: String,
+    pub celsius: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -183,6 +264,51 @@ pub fn read_frame<R: Read, T: DeserializeOwned>(r: &mut R) -> Result<T, FrameErr
     Ok(serde_json::from_slice(&body)?)
 }
 
+/// Blocking client for the service pipe (used by the UI and `embersync-ctl`).
+pub struct Client {
+    pipe: std::fs::File,
+}
+
+impl Client {
+    /// Connect, retrying briefly while the pipe is busy or the service is starting.
+    pub fn connect(timeout: std::time::Duration) -> std::io::Result<Self> {
+        let start = std::time::Instant::now();
+        loop {
+            match std::fs::OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(pipe_name())
+            {
+                Ok(pipe) => {
+                    let mut c = Self { pipe };
+                    match c.call(&Request::Hello {
+                        client: "embersync".into(),
+                        protocol: PROTOCOL_VERSION,
+                    }) {
+                        Ok(Response::Hello { protocol, .. }) if protocol == PROTOCOL_VERSION => return Ok(c),
+                        Ok(_) => {
+                            return Err(std::io::Error::other(
+                                "service speaks a different protocol version",
+                            ));
+                        }
+                        Err(e) => return Err(std::io::Error::other(e.to_string())),
+                    }
+                }
+                Err(e) if start.elapsed() < timeout => {
+                    let _ = e;
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                }
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    pub fn call(&mut self, req: &Request) -> Result<Response, FrameError> {
+        write_frame(&mut self.pipe, req)?;
+        read_frame(&mut self.pipe)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -216,40 +342,48 @@ mod tests {
     fn pipe_name_is_local_and_sanitised() {
         let name = pipe_name();
         assert!(name.starts_with(r"\\.\pipe\EmberSync."), "{name}");
-        assert!(name.starts_with("\\\\.\\pipe\\"), "must be a local pipe path: {name}");
+        assert!(
+            name.starts_with("\\\\.\\pipe\\"),
+            "must be a local pipe path: {name}"
+        );
     }
 }
 
-/// Blocking client for the service pipe (used by the UI and `embersync-ctl`).
-pub struct Client {
-    pipe: std::fs::File,
-}
+/// Protocol between the service and the elevated SMBus helper (`embersync-smbus.exe`).
+/// Deliberately tiny: the helper never exposes raw bus access.
+pub mod smbus {
+    use crate::Rgb;
+    use serde::{Deserialize, Serialize};
 
-impl Client {
-    /// Connect, retrying briefly while the pipe is busy or the service is starting.
-    pub fn connect(timeout: std::time::Duration) -> std::io::Result<Self> {
-        let start = std::time::Instant::now();
-        loop {
-            match std::fs::OpenOptions::new().read(true).write(true).open(pipe_name()) {
-                Ok(pipe) => {
-                    let mut c = Self { pipe };
-                    match c.call(&Request::Hello { client: "embersync".into(), protocol: PROTOCOL_VERSION }) {
-                        Ok(Response::Hello { protocol, .. }) if protocol == PROTOCOL_VERSION => return Ok(c),
-                        Ok(_) => return Err(std::io::Error::other("service speaks a different protocol version")),
-                        Err(e) => return Err(std::io::Error::other(e.to_string())),
-                    }
-                }
-                Err(e) if start.elapsed() < timeout => {
-                    let _ = e;
-                    std::thread::sleep(std::time::Duration::from_millis(100));
-                }
-                Err(e) => return Err(e),
-            }
-        }
+    pub fn pipe_name() -> String {
+        format!("{}.SMBus", super::pipe_name())
     }
 
-    pub fn call(&mut self, req: &Request) -> Result<Response, FrameError> {
-        write_frame(&mut self.pipe, req)?;
-        read_frame(&mut self.pipe)
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Stick {
+        /// SMBus address of an identified, confirmed controller.
+        pub addr: u8,
+        pub version: String,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "op", rename_all = "snake_case")]
+    pub enum Request {
+        List,
+        SetColors {
+            addr: u8,
+            colors: Vec<Rgb>,
+        },
+        /// Read motherboard fans and temperatures once.
+        Sensors,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    pub enum Response {
+        Sticks { sticks: Vec<Stick> },
+        Sensors { sensors: super::HwSensors },
+        Ok,
+        Error { message: String },
     }
 }

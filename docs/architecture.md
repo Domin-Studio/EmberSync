@@ -116,3 +116,21 @@ memory cap; fuel budget per call stops infinite loops; repeated faults disable t
 | hidapi `windows-native` | C hidapi | No C toolchain dependency, pure Rust |
 | wasmi for plugins | Wasmtime, native DLLs, Lua | Small, pure Rust, fuel metering, no JIT attack surface; adequate speed for per-LED maths |
 | JSON IPC over named pipe | gRPC, shared memory | Simple, debuggable (`embersync-ctl`), request/response only when UI is visible |
+
+## Elevated components (RAM lighting and motherboard sensors)
+
+Everything above runs as the normal user. The **only** component that ever runs with
+administrator rights is `embersync-smbus.exe`, and only after the user presses *Enable RAM
+lighting* and approves the Windows UAC prompt.
+
+| | |
+|---|---|
+| Why elevated | RAM lighting sits on the motherboard SMBus, reachable only through a kernel driver. EmberSync uses the signed, maintained **PawnIO** driver (installed by the user from pawnio.eu) instead of shipping its own driver. |
+| Module | `SmbusPIIX4.bin` from PawnIO's official GitHub release, downloaded by the UI and checked against a pinned SHA-256; PawnIO also verifies module signatures in the kernel. |
+| What it does | Identifies Crucial Ballistix controllers with **reads only** (registers 0xA0–0xAF must read 0x00–0x0F), confirms the "Micron" string, then accepts colour frames for those addresses only. |
+| What it refuses | Any write to SPD/temperature addresses (0x18–0x1F, 0x30–0x37, 0x50–0x57) or to any address it did not identify — enforced in `GuardedSmbus` regardless of caller. No raw SMBus requests exist in its protocol. |
+| Interface | Named pipe `…\EmberSync.<user>.SMBus` (local only); requests: `List`, `SetColors { addr, colors }`. |
+| Coordination | Holds the system-wide `Global\Access_SMBUS.HTP.Method` mutex per transfer, like other hardware tools. |
+| Lifetime | Exits by itself within ~20 s after the EmberSync service stops. |
+| Sensors | Loads PawnIO's `LpcIO.bin` (same pinned release) and reads the Nuvoton NCT6798D fan tachometers and temperatures. `superio::Guarded` lets through only config enter/exit (0x87/0xAA), the logical-device select (register 0x07) and the monitor's index and bank-select registers. No fan control, no clearing of BIOS locks. Holds `Global\Access_ISABUS.HTP.Method` per read (shared with LibreHardwareMonitor, FanControl and others). Request: `Sensors`. |
+| Connections | Up to 4 local clients (RAM lighting and sensor polling use separate connections). The first pipe instance is created with `FILE_FLAG_FIRST_PIPE_INSTANCE`, so no other process can create the name first. |

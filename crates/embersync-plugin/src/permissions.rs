@@ -72,9 +72,16 @@ mod tests {
 
     #[test]
     fn effective_is_intersection() {
-        let req = vec!["effects.register".into(), "audio.read".into(), "screen.read".into()];
+        let req = vec![
+            "effects.register".into(),
+            "audio.read".into(),
+            "screen.read".into(),
+        ];
         let granted = vec!["effects.register".into(), "screen.read".into(), "storage".into()];
-        assert_eq!(effective(&req, &granted), vec![Permission::RegisterEffects, Permission::ReadScreen]);
+        assert_eq!(
+            effective(&req, &granted),
+            vec![Permission::RegisterEffects, Permission::ReadScreen]
+        );
     }
 
     #[test]

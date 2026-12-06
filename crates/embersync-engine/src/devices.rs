@@ -62,14 +62,23 @@ impl DeviceHandle {
         let info = driver.info().clone();
         let hw_key = driver.hw_key().to_string();
         let keepalive = driver.keepalive();
-        let shared = Arc::new(Shared { m: Mutex::new(State::default()), cv: Condvar::new() });
+        let shared = Arc::new(Shared {
+            m: Mutex::new(State::default()),
+            cv: Condvar::new(),
+        });
         let s2 = shared.clone();
         let thread = std::thread::Builder::new()
             .name(format!("dev-{}", info.driver))
             .stack_size(128 * 1024)
             .spawn(move || worker(driver, s2))
             .ok();
-        Self { info, hw_key, keepalive, shared, thread }
+        Self {
+            info,
+            hw_key,
+            keepalive,
+            shared,
+            thread,
+        }
     }
 
     pub fn info(&self) -> &DeviceInfo {
@@ -223,8 +232,18 @@ fn worker(mut driver: Box<dyn Driver>, shared: Arc<Shared>) {
             Some(Ok(())) => {
                 errors_in_row = 0;
                 st.writes += 1;
+                // Slow buses (e.g. RAM on SMBus): hold further frames until the interval passes;
+                // newer frames replace older ones in the mailbox meanwhile.
+                if let Some(min) = driver.min_frame_interval() {
+                    st.paused_until =
+                        Some(Instant::now() + min.saturating_sub(Duration::from_micros(elapsed as u64)));
+                }
                 st.last_error = None;
-                st.write_us = if st.write_us == 0 { elapsed } else { (st.write_us * 7 + elapsed) / 8 };
+                st.write_us = if st.write_us == 0 {
+                    elapsed
+                } else {
+                    (st.write_us * 7 + elapsed) / 8
+                };
             }
             Some(Err(e)) => {
                 errors_in_row += 1;

@@ -2,9 +2,9 @@
 //! effect needs it** — with a static effect, no audio is captured, no screen is read, no sensors
 //! are sampled.
 
-mod fft;
 #[cfg(windows)]
 mod audio;
+mod fft;
 #[cfg(windows)]
 mod screen;
 #[cfg(windows)]
@@ -84,7 +84,12 @@ fn spawn<T: Default + Send + 'static>(
             }
         })
         .ok();
-    Provider { shared, stop, handle, error }
+    Provider {
+        shared,
+        stop,
+        handle,
+        error,
+    }
 }
 
 #[derive(Default)]
@@ -99,9 +104,15 @@ impl InputManager {
     pub fn set_demand(&mut self, needs: &HashSet<InputSource>) {
         #[cfg(windows)]
         {
-            toggle(&mut self.audio, needs.contains(&InputSource::Audio), || spawn("audio", audio::run));
-            toggle(&mut self.screen, needs.contains(&InputSource::Screen), || spawn("screen", screen::run));
-            toggle(&mut self.sensors, needs.contains(&InputSource::Sensors), || spawn("sensors", sensors::run));
+            toggle(&mut self.audio, needs.contains(&InputSource::Audio), || {
+                spawn("audio", audio::run)
+            });
+            toggle(&mut self.screen, needs.contains(&InputSource::Screen), || {
+                spawn("screen", screen::run)
+            });
+            toggle(&mut self.sensors, needs.contains(&InputSource::Sensors), || {
+                spawn("sensors", sensors::run)
+            });
         }
         #[cfg(not(windows))]
         let _ = needs;

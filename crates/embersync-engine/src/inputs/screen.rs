@@ -117,28 +117,28 @@ unsafe fn session(shared: &Arc<Mutex<ScreenData>>, stop: &Arc<AtomicBool>) -> wi
                 Err(e) if e.code() == DXGI_ERROR_WAIT_TIMEOUT => continue, // nothing changed
                 Err(e) => return Err(e),
             }
-            if info.LastPresentTime != 0 {
-                if let Some(res) = res {
-                    let tex: ID3D11Texture2D = res.cast()?;
-                    ctx.CopySubresourceRegion(&mip_tex, 0, 0, 0, 0, &tex, 0, None);
-                    ctx.GenerateMips(&srv);
-                    ctx.CopySubresourceRegion(&staging, 0, 0, 0, 0, &mip_tex, level, None);
-                    let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
-                    ctx.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
-                    pixels.clear();
-                    for y in 0..mh as usize {
-                        let row = (mapped.pData as *const u8).add(y * mapped.RowPitch as usize);
-                        for x in 0..mw as usize {
-                            let p = row.add(x * 4);
-                            pixels.push(Rgb::new(*p.add(2), *p.add(1), *p));
-                        }
+            if info.LastPresentTime != 0
+                && let Some(res) = res
+            {
+                let tex: ID3D11Texture2D = res.cast()?;
+                ctx.CopySubresourceRegion(&mip_tex, 0, 0, 0, 0, &tex, 0, None);
+                ctx.GenerateMips(&srv);
+                ctx.CopySubresourceRegion(&staging, 0, 0, 0, 0, &mip_tex, level, None);
+                let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+                ctx.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped))?;
+                pixels.clear();
+                for y in 0..mh as usize {
+                    let row = (mapped.pData as *const u8).add(y * mapped.RowPitch as usize);
+                    for x in 0..mw as usize {
+                        let p = row.add(x * 4);
+                        pixels.push(Rgb::new(*p.add(2), *p.add(1), *p));
                     }
-                    ctx.Unmap(&staging, 0);
-                    let mut s = shared.lock().unwrap();
-                    s.width = mw as u16;
-                    s.height = mh as u16;
-                    std::mem::swap(&mut s.pixels, &mut pixels);
                 }
+                ctx.Unmap(&staging, 0);
+                let mut s = shared.lock().unwrap();
+                s.width = mw as u16;
+                s.height = mh as u16;
+                std::mem::swap(&mut s.pixels, &mut pixels);
             }
             dup.ReleaseFrame()?;
             if let Some(rest) = FRAME_INTERVAL.checked_sub(start.elapsed()) {

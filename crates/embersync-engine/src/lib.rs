@@ -3,6 +3,7 @@
 pub mod devices;
 pub mod effects;
 pub mod engine;
+pub mod hwmon;
 pub mod inputs;
 pub mod plugins;
 

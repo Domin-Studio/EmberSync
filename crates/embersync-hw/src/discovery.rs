@@ -52,9 +52,9 @@ impl Discovery {
 
     #[cfg(feature = "hid")]
     pub fn scan(&mut self, open: &HashSet<String>, sizes: ZoneSizes<'_>) -> ScanResult {
+        use crate::drivers::*;
         use crate::registry::{self, Protocol};
         use crate::transport::HidTransport;
-        use crate::drivers::*;
 
         let mut res = ScanResult::default();
         let api = match &mut self.api {
@@ -76,7 +76,9 @@ impl Discovery {
         // Group allow-listed collections per (vid, pid, serial).
         let mut groups: HashMap<(u16, u16, String), Vec<hidapi::DeviceInfo>> = HashMap::new();
         for d in api.device_list() {
-            let Some(k) = registry::lookup(d.vendor_id(), d.product_id()) else { continue };
+            let Some(k) = registry::lookup(d.vendor_id(), d.product_id()) else {
+                continue;
+            };
             if k.interface.is_some_and(|i| i != d.interface_number()) {
                 continue;
             }
@@ -84,7 +86,10 @@ impl Discovery {
                 continue;
             }
             let serial = d.serial_number().unwrap_or("").to_string();
-            groups.entry((d.vendor_id(), d.product_id(), serial)).or_default().push(d.clone());
+            groups
+                .entry((d.vendor_id(), d.product_id(), serial))
+                .or_default()
+                .push(d.clone());
         }
 
         let now = Instant::now();
@@ -94,7 +99,10 @@ impl Discovery {
             let known = registry::lookup(vid, pid).expect("grouped from registry");
             // Deterministic order: lowest interface / collection path first.
             cands.sort_by(|a, b| a.path().cmp(b.path()));
-            let keys: Vec<String> = cands.iter().map(|c| c.path().to_string_lossy().into_owned()).collect();
+            let keys: Vec<String> = cands
+                .iter()
+                .map(|c| c.path().to_string_lossy().into_owned())
+                .collect();
             res.present_keys.extend(keys.iter().cloned());
             if keys.iter().any(|k| open.contains(k)) || keys.iter().all(|k| self.failed.contains_key(k)) {
                 continue;
@@ -112,17 +120,46 @@ impl Discovery {
                 let key = key.clone();
                 let opened: Result<Box<dyn Driver>, crate::HwError> = match known.protocol {
                     Protocol::AuraUsbMainboard => {
-                        aura_usb::AuraUsb::open(t, key.clone(), vid, pid, known.support, sizes).map(|d| Box::new(d) as _)
+                        aura_usb::AuraUsb::open(t, key.clone(), vid, pid, known.support, sizes)
+                            .map(|d| Box::new(d) as _)
                     }
-                    Protocol::RazerExtended { transaction_id, led_id, rows, cols } => razer::Razer::open(
-                        t, key.clone(), vid, pid, known.name, known.kind, known.support, transaction_id, led_id, rows, cols,
+                    Protocol::RazerExtended {
+                        transaction_id,
+                        led_id,
+                        rows,
+                        cols,
+                    } => razer::Razer::open(
+                        t,
+                        key.clone(),
+                        vid,
+                        pid,
+                        known.name,
+                        known.kind,
+                        known.support,
+                        transaction_id,
+                        led_id,
+                        rows,
+                        cols,
                     )
                     .map(|d| Box::new(d) as _),
-                    Protocol::SteelSeriesAerox5 { wireless } => {
-                        Ok(Box::new(aerox5::Aerox5::open(t, key.clone(), vid, pid, known.name, known.support, wireless)) as _)
-                    }
-                    Protocol::ArctisProWireless => {
-                        Ok(Box::new(arctis_pro_wireless::ArctisProWireless::open(t, key.clone(), vid, pid, known.support)) as _)
+                    Protocol::SteelSeriesAerox5 { wireless } => Ok(Box::new(aerox5::Aerox5::open(
+                        t,
+                        key.clone(),
+                        vid,
+                        pid,
+                        known.name,
+                        known.support,
+                        wireless,
+                    )) as _),
+                    Protocol::ArctisProWireless => Ok(Box::new(arctis_pro_wireless::ArctisProWireless::open(
+                        t,
+                        key.clone(),
+                        vid,
+                        pid,
+                        known.support,
+                    )) as _),
+                    Protocol::HyperXQuadcastS => {
+                        Ok(Box::new(quadcast::QuadcastS::open(t, key.clone(), vid, pid, known.support)) as _)
                     }
                 };
                 match opened {
@@ -139,7 +176,8 @@ impl Discovery {
                 for k in &keys {
                     self.failed.insert(k.clone(), now);
                 }
-                res.errors.push(format!("{} {:04x}:{:04x}: {e}", known.name, vid, pid));
+                res.errors
+                    .push(format!("{} {:04x}:{:04x}: {e}", known.name, vid, pid));
             }
         }
         res

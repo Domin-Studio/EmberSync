@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "studio.domin.terminal",
+  "name": "Terminal",
+  "author": "Domin Studio",
+  "version": "1.0.0",
+  "description": "Phosphor green on black, square corners and monospaced numbers — a retro console.",
+  "min_embersync": "0.1.0",
+  "mode": "dark",
+  "palette": {
+    "background": "#050805", "surface": "#0a100a", "surface_alt": "#0f180f", "sidebar": "#030503",
+    "text": "#c8ffc8", "text_muted": "#6fae6f",
+    "accent": "#33ff66", "accent_2": "#33ff66", "accent_3": "#b3ff33",
+    "border": "#1d331d", "button": "#0f2a14", "button_text": "#33ff66",
+    "success": "#33ff66", "warning": "#e6ff33", "danger": "#ff5544"
+  },
+  "typography": { "scale": 1.0, "monospace_values": true },
+  "components": { "corner_radius": 0, "border_width": 1.0, "spacing": 0.9, "accent_gradient": false, "shadows": false },
+  "background": { "image_opacity": 0.0 },
+  "repository": "https://github.com/Domin-Studio/EmberSync"
+}
