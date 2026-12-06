@@ -34,7 +34,11 @@ fn init_logging() {
     if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&file) {
         let filter = tracing_subscriber::EnvFilter::try_from_env("EMBERSYNC_LOG")
             .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("info"));
-        tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(std::sync::Mutex::new(f)).init();
+        tracing_subscriber::fmt()
+            .with_env_filter(filter)
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(f))
+            .init();
     }
     std::panic::set_hook(Box::new(|info| {
         tracing::error!("panic: {info}");
@@ -60,13 +64,13 @@ fn engine_thread(rx: Receiver<Cmd>, cfg: ServiceConfig, warnings: Vec<String>) {
             // Debounce: dragging a slider must not write the file 60 times a second.
             pending = Some((c, now + Duration::from_millis(800)));
         }
-        if let Some((c, due)) = &pending {
-            if *due <= now {
-                if let Err(e) = save_json(&cfg_path, c) {
-                    tracing::error!(error = %e, "saving config failed");
-                }
-                pending = None;
+        if let Some((c, due)) = &pending
+            && *due <= now
+        {
+            if let Err(e) = save_json(&cfg_path, c) {
+                tracing::error!(error = %e, "saving config failed");
             }
+            pending = None;
         }
         let save_wait = pending.as_ref().map(|(_, d)| d.saturating_duration_since(now));
         let wait = match (sleep, save_wait) {
@@ -104,11 +108,16 @@ fn main() {
         return; // already running
     }
     init_logging();
-    tracing::info!(version = embersync_core::APP_VERSION, "EmberSync service starting");
+    tracing::info!(
+        version = embersync_core::APP_VERSION,
+        "EmberSync service starting"
+    );
     let (cfg, outcome) = load_json::<ServiceConfig>(&paths::service_config());
     let mut warnings = Vec::new();
     match outcome {
-        LoadOutcome::RestoredFromBackup => warnings.push("Settings were damaged and restored from backup.".into()),
+        LoadOutcome::RestoredFromBackup => {
+            warnings.push("Settings were damaged and restored from backup.".into())
+        }
         LoadOutcome::RecoveredFromCorruption => {
             warnings.push("Settings were damaged; defaults loaded (damaged file kept as .corrupt-N).".into())
         }
@@ -122,7 +131,8 @@ fn main() {
         .spawn(move || engine_thread(rx, cfg, warnings))
         .expect("spawn engine");
     ipc_server::spawn(tx.clone());
-    let launch_ui = (first_run || std::env::args().any(|a| a == "--open")) && !std::env::args().any(|a| a == "--no-ui");
+    let launch_ui =
+        (first_run || std::env::args().any(|a| a == "--open")) && !std::env::args().any(|a| a == "--no-ui");
     platform::run_tray(tx.clone(), launch_ui);
     let _ = tx.send(Cmd::Quit);
     let _ = engine.join();

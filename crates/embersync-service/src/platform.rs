@@ -9,7 +9,9 @@ use std::sync::mpsc::Sender;
 use windows::Win32::Devices::HumanInterfaceDevice::GUID_DEVINTERFACE_HID;
 use windows::Win32::Foundation::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX};
+use windows::Win32::System::ProcessStatus::{
+    K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS, PROCESS_MEMORY_COUNTERS_EX,
+};
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::{HWINEVENTHOOK, SetWinEventHook};
@@ -32,7 +34,11 @@ static TASKBAR_CREATED: OnceLock<u32> = OnceLock::new();
 static mut PROFILE_IDS: Vec<String> = Vec::new();
 
 pub fn acquire_single_instance() -> bool {
-    let user: String = std::env::var("USERNAME").unwrap_or_default().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let user: String = std::env::var("USERNAME")
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
     let name = HSTRING::from(format!("Local\\EmberSync.Service.{user}"));
     unsafe {
         match CreateMutexW(None, true, &name) {
@@ -52,8 +58,17 @@ pub fn acquire_single_instance() -> bool {
 /// (working set, private bytes) of this process.
 pub fn memory_usage() -> (u64, u64) {
     unsafe {
-        let mut c = PROCESS_MEMORY_COUNTERS_EX { cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32, ..Default::default() };
-        if K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS, c.cb).as_bool() {
+        let mut c = PROCESS_MEMORY_COUNTERS_EX {
+            cb: std::mem::size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32,
+            ..Default::default()
+        };
+        if K32GetProcessMemoryInfo(
+            GetCurrentProcess(),
+            &mut c as *mut _ as *mut PROCESS_MEMORY_COUNTERS,
+            c.cb,
+        )
+        .as_bool()
+        {
             (c.WorkingSetSize as u64, c.PrivateUsage as u64)
         } else {
             (0, 0)
@@ -92,7 +107,16 @@ fn make_icon() -> HICON {
     let and_mask = vec![0u8; (size * size / 8) as usize];
     unsafe {
         let hinst = GetModuleHandleW(None).ok().map(|h| HINSTANCE(h.0));
-        CreateIcon(hinst, size as i32, size as i32, 1, 32, and_mask.as_ptr(), bgra.as_ptr()).unwrap_or_default()
+        CreateIcon(
+            hinst,
+            size as i32,
+            size as i32,
+            1,
+            32,
+            and_mask.as_ptr(),
+            bgra.as_ptr(),
+        )
+        .unwrap_or_default()
     }
 }
 
@@ -132,15 +156,27 @@ fn show_menu(hwnd: HWND) {
             let sub = CreatePopupMenu().unwrap_or_default();
             PROFILE_IDS.clear();
             for (i, p) in st.profiles.iter().enumerate().take(40) {
-                let flags = if p.id == st.active_profile { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let flags = if p.id == st.active_profile {
+                    MF_STRING | MF_CHECKED
+                } else {
+                    MF_STRING
+                };
                 let _ = AppendMenuW(sub, flags, ID_PROFILE_BASE + i, &HSTRING::from(p.name.as_str()));
                 PROFILE_IDS.push(p.id.clone());
             }
             let _ = AppendMenuW(menu, MF_POPUP, sub.0 as usize, w!("Profile"));
             let bsub = CreatePopupMenu().unwrap_or_default();
             for (i, b) in [100u8, 75, 50, 25, 0].iter().enumerate() {
-                let label = if *b == 0 { "Off".to_string() } else { format!("{b}%") };
-                let flags = if st.lighting.brightness == *b { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let label = if *b == 0 {
+                    "Off".to_string()
+                } else {
+                    format!("{b}%")
+                };
+                let flags = if st.lighting.brightness == *b {
+                    MF_STRING | MF_CHECKED
+                } else {
+                    MF_STRING
+                };
                 let _ = AppendMenuW(bsub, flags, ID_BRIGHT_BASE + i, &HSTRING::from(label));
             }
             let _ = AppendMenuW(menu, MF_POPUP, bsub.0 as usize, w!("Brightness"));
@@ -225,7 +261,12 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
                 LRESULT(0)
             }
             WM_DESTROY => {
-                let nid = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: hwnd, uID: 1, ..Default::default() };
+                let nid = NOTIFYICONDATAW {
+                    cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32,
+                    hWnd: hwnd,
+                    uID: 1,
+                    ..Default::default()
+                };
                 let _ = Shell_NotifyIconW(NIM_DELETE, &nid);
                 PostQuitMessage(0);
                 LRESULT(0)
@@ -235,17 +276,33 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) 
     }
 }
 
-unsafe extern "system" fn on_foreground(_: HWINEVENTHOOK, _event: u32, hwnd: HWND, _: i32, _: i32, _: u32, _: u32) {
+unsafe extern "system" fn on_foreground(
+    _: HWINEVENTHOOK,
+    _event: u32,
+    hwnd: HWND,
+    _: i32,
+    _: i32,
+    _: u32,
+    _: u32,
+) {
     unsafe {
         let mut pid = 0u32;
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         if pid == 0 {
             return;
         }
-        let Ok(proc) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return };
+        let Ok(proc) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+            return;
+        };
         let mut buf = [0u16; 520];
         let mut len = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(proc, PROCESS_NAME_WIN32, windows::core::PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+        let ok = QueryFullProcessImageNameW(
+            proc,
+            PROCESS_NAME_WIN32,
+            windows::core::PWSTR(buf.as_mut_ptr()),
+            &mut len,
+        )
+        .is_ok();
         let _ = CloseHandle(proc);
         if ok {
             let path = String::from_utf16_lossy(&buf[..len as usize]);
@@ -300,9 +357,21 @@ pub fn run_tray(tx: Sender<Cmd>, launch_ui: bool) {
             dbcc_classguid: GUID_DEVINTERFACE_HID,
             ..Default::default()
         };
-        let _ = RegisterDeviceNotificationW(HANDLE(hwnd.0), &mut filter as *mut _ as *const _, DEVICE_NOTIFY_WINDOW_HANDLE);
+        let _ = RegisterDeviceNotificationW(
+            HANDLE(hwnd.0),
+            &mut filter as *mut _ as *const _,
+            DEVICE_NOTIFY_WINDOW_HANDLE,
+        );
         let _ = WTSRegisterSessionNotification(hwnd, NOTIFY_FOR_THIS_SESSION);
-        let _ = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, None, Some(on_foreground), 0, 0, WINEVENT_OUTOFCONTEXT);
+        let _ = SetWinEventHook(
+            EVENT_SYSTEM_FOREGROUND,
+            EVENT_SYSTEM_FOREGROUND,
+            None,
+            Some(on_foreground),
+            0,
+            0,
+            WINEVENT_OUTOFCONTEXT,
+        );
 
         if launch_ui {
             open_ui();

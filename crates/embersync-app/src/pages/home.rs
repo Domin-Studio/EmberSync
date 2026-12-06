@@ -24,7 +24,12 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         .find(|e| e.id == st.lighting.base.effect)
         .map(|e| e.name.clone())
         .unwrap_or_else(|| st.lighting.base.effect.clone());
-    let profile = st.profiles.iter().find(|p| p.id == st.active_profile).map(|p| p.name.clone()).unwrap_or_default();
+    let profile = st
+        .profiles
+        .iter()
+        .find(|p| p.id == st.active_profile)
+        .map(|p| p.name.clone())
+        .unwrap_or_default();
 
     egui::ScrollArea::vertical().show(ui, |ui| {
         let full = ui.available_width();

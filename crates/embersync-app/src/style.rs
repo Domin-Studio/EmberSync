@@ -1,6 +1,8 @@
 //! Theme → egui style mapping, and the UI's own small config file (`ui.json`).
 
-use eframe::egui::{self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke, Visuals};
+use eframe::egui::{
+    self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Shadow, Stroke, Visuals,
+};
 use embersync_core::Rgb;
 use embersync_theme::{Mode, Theme};
 use serde::{Deserialize, Serialize};
@@ -15,7 +17,10 @@ pub struct UiConfig {
 
 impl Default for UiConfig {
     fn default() -> Self {
-        Self { theme: embersync_theme::DEFAULT_THEME.into(), reduce_motion: false }
+        Self {
+            theme: embersync_theme::DEFAULT_THEME.into(),
+            reduce_motion: false,
+        }
     }
 }
 
@@ -92,7 +97,11 @@ impl Colors {
 pub fn apply(ctx: &egui::Context, theme: &Theme, assets: Option<&std::path::Path>) {
     let p = &theme.palette;
     let comp = &theme.components;
-    let mut v = if theme.mode == Mode::Dark { Visuals::dark() } else { Visuals::light() };
+    let mut v = if theme.mode == Mode::Dark {
+        Visuals::dark()
+    } else {
+        Visuals::light()
+    };
     let r = CornerRadius::same(comp.corner_radius);
     let stroke = |col: Rgb| Stroke::new(comp.border_width, c(col));
     v.override_text_color = Some(c(p.text));
@@ -166,12 +175,18 @@ pub fn apply(ctx: &egui::Context, theme: &Theme, assets: Option<&std::path::Path
     egui_phosphor::add_to_fonts(&mut fonts, egui_phosphor::Variant::Regular);
     // Native Windows typography: Segoe UI for body text, Semibold/Bold for headings. Loaded from
     // the system at runtime (not bundled). If missing, the named families fall back to egui's font.
-    let fallback: Vec<String> = fonts.families.get(&FontFamily::Proportional).cloned().unwrap_or_default();
+    let fallback: Vec<String> = fonts
+        .families
+        .get(&FontFamily::Proportional)
+        .cloned()
+        .unwrap_or_default();
     let windir = std::env::var("WINDIR").unwrap_or_else(|_| r"C:\Windows".into());
     let mut load = |key: &str, file: &str| -> bool {
         match std::fs::read(std::path::Path::new(&windir).join("Fonts").join(file)) {
             Ok(b) => {
-                fonts.font_data.insert(key.into(), Arc::new(FontData::from_owned(b)));
+                fonts
+                    .font_data
+                    .insert(key.into(), Arc::new(FontData::from_owned(b)));
                 true
             }
             Err(_) => false,
@@ -180,21 +195,31 @@ pub fn apply(ctx: &egui::Context, theme: &Theme, assets: Option<&std::path::Path
     let regular = load("segoe", "segoeui.ttf");
     let semibold = load("segoe-sb", "seguisb.ttf");
     let bold = load("segoe-b", "segoeuib.ttf");
-    if regular {
-        if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
-            f.insert(0, "segoe".into());
-        }
+    if regular && let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
+        f.insert(0, "segoe".into());
     }
     let family = |first: Option<&str>| -> Vec<String> {
-        first.map(|s| s.to_string()).into_iter().chain(fallback.iter().cloned()).collect()
+        first
+            .map(|s| s.to_string())
+            .into_iter()
+            .chain(fallback.iter().cloned())
+            .collect()
     };
-    fonts.families.insert(FontFamily::Name("semibold".into()), family(semibold.then_some("segoe-sb").or(regular.then_some("segoe"))));
-    fonts.families.insert(FontFamily::Name("bold".into()), family(bold.then_some("segoe-b").or(semibold.then_some("segoe-sb"))));
+    fonts.families.insert(
+        FontFamily::Name("semibold".into()),
+        family(semibold.then_some("segoe-sb").or(regular.then_some("segoe"))),
+    );
+    fonts.families.insert(
+        FontFamily::Name("bold".into()),
+        family(bold.then_some("segoe-b").or(semibold.then_some("segoe-sb"))),
+    );
     if let (Some(font), Some(dir)) = (&theme.typography.font, assets) {
         // Theme fonts are size-limited by the package validator; parsing happens in egui's font
         // loader (pure Rust). A font that fails to load falls back to the default.
         if let Ok(bytes) = std::fs::read(dir.join(font)) {
-            fonts.font_data.insert("theme".into(), Arc::new(FontData::from_owned(bytes)));
+            fonts
+                .font_data
+                .insert("theme".into(), Arc::new(FontData::from_owned(bytes)));
             if let Some(f) = fonts.families.get_mut(&FontFamily::Proportional) {
                 f.insert(0, "theme".into());
             }

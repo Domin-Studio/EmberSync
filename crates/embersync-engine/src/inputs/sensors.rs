@@ -35,12 +35,22 @@ impl Thermal {
                 return None;
             }
             let mut counter = PDH_HCOUNTER::default();
-            if PdhAddEnglishCounterW(query, w!(r"\Thermal Zone Information(*)\Temperature"), 0, &mut counter) != 0 {
+            if PdhAddEnglishCounterW(
+                query,
+                w!(r"\Thermal Zone Information(*)\Temperature"),
+                0,
+                &mut counter,
+            ) != 0
+            {
                 PdhCloseQuery(query);
                 return None;
             }
             PdhCollectQueryData(query);
-            Some(Self { query, counter, buf: Vec::new() })
+            Some(Self {
+                query,
+                counter,
+                buf: Vec::new(),
+            })
         }
     }
 
@@ -56,7 +66,9 @@ impl Thermal {
             }
             self.buf.resize(size as usize, 0);
             let items = self.buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items)) != 0 {
+            if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items))
+                != 0
+            {
                 return None;
             }
             let mut max: Option<f32> = None;
@@ -87,18 +99,26 @@ pub fn run(shared: Arc<Mutex<SensorData>>, stop: Arc<AtomicBool>) -> Result<(), 
     let mut thermal = unsafe { Thermal::open() };
     let mut prev: Option<(u64, u64)> = None;
     while !stop.load(Ordering::Relaxed) {
-        let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
-        let cpu = unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok().and_then(|_| {
-            let (i, total) = (ft(idle), ft(kernel) + ft(user)); // kernel time includes idle
-            let r = prev.and_then(|(pi, pt)| {
-                let dt = total.saturating_sub(pt);
-                (dt > 0).then(|| 100.0 * (1.0 - (i.saturating_sub(pi)) as f32 / dt as f32))
+        let (mut idle, mut kernel, mut user) =
+            (FILETIME::default(), FILETIME::default(), FILETIME::default());
+        let cpu = unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }
+            .ok()
+            .and_then(|_| {
+                let (i, total) = (ft(idle), ft(kernel) + ft(user)); // kernel time includes idle
+                let r = prev.and_then(|(pi, pt)| {
+                    let dt = total.saturating_sub(pt);
+                    (dt > 0).then(|| 100.0 * (1.0 - (i.saturating_sub(pi)) as f32 / dt as f32))
+                });
+                prev = Some((i, total));
+                r
             });
-            prev = Some((i, total));
-            r
-        });
-        let mut mem = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
-        let mem_load = unsafe { GlobalMemoryStatusEx(&mut mem) }.ok().map(|_| mem.dwMemoryLoad as f32);
+        let mut mem = MEMORYSTATUSEX {
+            dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+            ..Default::default()
+        };
+        let mem_load = unsafe { GlobalMemoryStatusEx(&mut mem) }
+            .ok()
+            .map(|_| mem.dwMemoryLoad as f32);
         let temp = thermal.as_mut().and_then(|t| unsafe { t.read() });
         {
             let mut s = shared.lock().unwrap();

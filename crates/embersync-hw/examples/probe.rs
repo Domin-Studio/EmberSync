@@ -10,7 +10,10 @@ fn main() {
         let i = d.info().clone();
         println!("\n== {} [{}] {:?} fw={:?}", i.name, i.id, i.support, i.firmware);
         for z in &i.zones {
-            println!("   zone {} '{}' leds={} resizable={:?}", z.id, z.name, z.led_count, z.resizable);
+            println!(
+                "   zone {} '{}' leds={} resizable={:?}",
+                z.id, z.name, z.led_count, z.resizable
+            );
         }
         match d.read_status() {
             Ok(v) => v.iter().for_each(|(k, v)| println!("   status {k} = {v:?}")),

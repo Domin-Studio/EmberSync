@@ -16,7 +16,9 @@ pub struct SpectrumAnalyzer {
 impl SpectrumAnalyzer {
     pub fn new(sample_rate: u32) -> Self {
         let n = FFT_SIZE;
-        let window = (0..n).map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos()).collect();
+        let window = (0..n)
+            .map(|i| 0.5 - 0.5 * (std::f32::consts::TAU * i as f32 / n as f32).cos())
+            .collect();
         let twiddle = (0..n / 2)
             .map(|k| {
                 let a = -std::f32::consts::TAU * k as f32 / n as f32;
@@ -35,7 +37,14 @@ impl SpectrumAnalyzer {
                 band_edges[i] = (band_edges[i - 1] + 1).min(n / 2);
             }
         }
-        Self { re: vec![0.0; n], im: vec![0.0; n], window, twiddle, band_edges, peak: 1.0 }
+        Self {
+            re: vec![0.0; n],
+            im: vec![0.0; n],
+            window,
+            twiddle,
+            band_edges,
+            peak: 1.0,
+        }
     }
 
     fn fft(&mut self) {
@@ -87,7 +96,10 @@ impl SpectrumAnalyzer {
         self.fft();
         let mut mags = [0f32; BANDS];
         for (b, m) in mags.iter_mut().enumerate() {
-            let (lo, hi) = (self.band_edges[b], self.band_edges[b + 1].max(self.band_edges[b] + 1));
+            let (lo, hi) = (
+                self.band_edges[b],
+                self.band_edges[b + 1].max(self.band_edges[b] + 1),
+            );
             for k in lo..hi {
                 *m = m.max((self.re[k] * self.re[k] + self.im[k] * self.im[k]).sqrt());
             }
@@ -115,7 +127,9 @@ mod tests {
         let sr = 48_000;
         let mut a = SpectrumAnalyzer::new(sr);
         let tone = |f: f32| -> Vec<f32> {
-            (0..FFT_SIZE).map(|i| (std::f32::consts::TAU * f * i as f32 / sr as f32).sin() * 0.8).collect()
+            (0..FFT_SIZE)
+                .map(|i| (std::f32::consts::TAU * f * i as f32 / sr as f32).sin() * 0.8)
+                .collect()
         };
         let (_, low) = a.analyze(&tone(60.0));
         let (_, high) = a.analyze(&tone(8000.0));

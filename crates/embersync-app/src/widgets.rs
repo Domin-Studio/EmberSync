@@ -20,19 +20,28 @@ pub fn logo(ui: &mut Ui, size: f32) {
         let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
         let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
         let col = embersync_core::color::sample_palette(
-            &[Rgb::EMBER_CYAN, Rgb::EMBER_PURPLE, Rgb::EMBER_MAGENTA, Rgb::EMBER_CYAN],
+            &[
+                Rgb::EMBER_CYAN,
+                Rgb::EMBER_PURPLE,
+                Rgb::EMBER_MAGENTA,
+                Rgb::EMBER_CYAN,
+            ],
             i as f32 / n as f32,
             false,
         );
         let r = size * 0.42;
         p.line_segment(
-            [center + vec2(a0.cos(), a0.sin()) * r, center + vec2(a1.cos(), a1.sin()) * r],
+            [
+                center + vec2(a0.cos(), a0.sin()) * r,
+                center + vec2(a1.cos(), a1.sin()) * r,
+            ],
             Stroke::new(size * 0.12, rgb32(col)),
         );
     }
     p.circle_filled(center, size * 0.14, Color32::from_rgb(0xFF, 0x8A, 0x3D));
 }
 
+#[allow(dead_code)]
 pub fn nav_item(ui: &mut Ui, col: &Colors, ic: &str, label: &str, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
     let p = ui.painter();
@@ -49,8 +58,20 @@ pub fn nav_item(ui: &mut Ui, col: &Colors, ic: &str, label: &str, selected: bool
         p.rect_filled(inner, col.radius, col.surface);
     }
     let text_col = if selected { col.text } else { col.muted };
-    p.text(inner.left_center() + vec2(14.0, 0.0), egui::Align2::LEFT_CENTER, ic, egui::FontId::proportional(18.0), if selected { col.accent } else { text_col });
-    p.text(inner.left_center() + vec2(42.0, 0.0), egui::Align2::LEFT_CENTER, label, egui::FontId::proportional(14.5), text_col);
+    p.text(
+        inner.left_center() + vec2(14.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        ic,
+        egui::FontId::proportional(18.0),
+        if selected { col.accent } else { text_col },
+    );
+    p.text(
+        inner.left_center() + vec2(42.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(14.5),
+        text_col,
+    );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -69,6 +90,7 @@ pub fn paint_vertical_gradient(ui: &Ui, rect: egui::Rect, top: Color32, bottom: 
     paint_vertical_gradient_rect(ui.painter(), rect, top, bottom);
 }
 
+#[allow(dead_code)]
 pub fn accent_strip(ui: &mut Ui, col: &Colors, width: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(width, 3.0), Sense::hover());
     let mut mesh = egui::Mesh::default();
@@ -109,7 +131,12 @@ pub fn card<R>(ui: &mut Ui, col: &Colors, add: impl FnOnce(&mut Ui) -> R) -> R {
 
 pub fn section(ui: &mut Ui, col: &Colors, text: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(text.to_uppercase()).size(11.5).strong().color(col.muted));
+    ui.label(
+        RichText::new(text.to_uppercase())
+            .size(11.5)
+            .strong()
+            .color(col.muted),
+    );
     ui.add_space(2.0);
 }
 
@@ -134,13 +161,15 @@ pub fn support_badge(ui: &mut Ui, col: &Colors, s: SupportLevel) {
     };
     let _ = badge(ui, s.label(), color).on_hover_text(match s {
         SupportLevel::Verified => "Tested by the EmberSync team on this exact hardware.",
-        SupportLevel::Experimental => "Implemented from protocol research, not yet tested on physical hardware.",
+        SupportLevel::Experimental => {
+            "Implemented from protocol research, not yet tested on physical hardware."
+        }
         SupportLevel::Simulated => "A virtual device for trying EmberSync without hardware.",
         SupportLevel::Community => "Provided by a community plugin.",
     });
 }
 
-
+#[allow(dead_code)]
 pub fn stat(ui: &mut Ui, col: &Colors, label: &str, value: String) {
     ui.vertical(|ui| {
         ui.label(RichText::new(label).size(11.5).color(col.muted));
@@ -165,20 +194,28 @@ pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut Para
         ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(120.0);
         match (&d.kind, &mut *v) {
             (ParamKind::Float { min, max, .. }, ParamValue::Float(f)) => {
-                changed = ui.add(egui::Slider::new(f, *min..=*max).max_decimals(2)).changed();
+                changed = ui
+                    .add(egui::Slider::new(f, *min..=*max).max_decimals(2))
+                    .changed();
             }
             (ParamKind::Bool, ParamValue::Bool(b)) => changed = ui.checkbox(b, "").changed(),
             (ParamKind::Color, ParamValue::Color(c)) => changed = color_button(ui, c),
             (ParamKind::Choice { options }, ParamValue::Choice(cur)) => {
-                let label = options.iter().find(|(k, _)| k == cur).map(|(_, l)| l.clone()).unwrap_or_else(|| cur.clone());
-                egui::ComboBox::from_id_salt(&d.key).selected_text(label).show_ui(ui, |ui| {
-                    for (k, l) in options {
-                        if ui.selectable_label(cur == k, l).clicked() {
-                            *cur = k.clone();
-                            changed = true;
+                let label = options
+                    .iter()
+                    .find(|(k, _)| k == cur)
+                    .map(|(_, l)| l.clone())
+                    .unwrap_or_else(|| cur.clone());
+                egui::ComboBox::from_id_salt(&d.key)
+                    .selected_text(label)
+                    .show_ui(ui, |ui| {
+                        for (k, l) in options {
+                            if ui.selectable_label(cur == k, l).clicked() {
+                                *cur = k.clone();
+                                changed = true;
+                            }
                         }
-                    }
-                });
+                    });
             }
             (ParamKind::Palette { max_colors }, ParamValue::Palette(p)) => {
                 let mut remove = None;
@@ -194,7 +231,9 @@ pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut Para
                     p.remove(i);
                     changed = true;
                 }
-                if p.len() < *max_colors as usize && ui.small_button("+").on_hover_text("Add colour").clicked() {
+                if p.len() < *max_colors as usize
+                    && ui.small_button("+").on_hover_text("Add colour").clicked()
+                {
                     p.push(*p.last().unwrap_or(&Rgb::WHITE));
                     changed = true;
                 }
@@ -210,11 +249,20 @@ pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut Para
 }
 
 /// Editor for one device setting. Returns a value to apply when the user commits a change.
-pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current: Option<&SettingValue>, scratch: &mut Option<SettingValue>) -> Option<SettingValue> {
+pub fn setting_editor(
+    ui: &mut Ui,
+    col: &Colors,
+    d: &SettingDescriptor,
+    current: Option<&SettingValue>,
+    scratch: &mut Option<SettingValue>,
+) -> Option<SettingValue> {
     let mut apply = None;
     ui.horizontal(|ui| {
-        ui.add_sized([170.0, 22.0], egui::Label::new(RichText::new(&d.label).color(col.text)))
-            .on_hover_text(if d.help.is_empty() { &d.label } else { &d.help });
+        ui.add_sized(
+            [170.0, 22.0],
+            egui::Label::new(RichText::new(&d.label).color(col.text)),
+        )
+        .on_hover_text(if d.help.is_empty() { &d.label } else { &d.help });
         match &d.kind {
             SettingKind::Status => {
                 let text = match current {
@@ -239,7 +287,11 @@ pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current:
                     _ => *min,
                 };
                 let mut v = cur;
-                let r = ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step as f64).suffix(format!(" {unit}")));
+                let r = ui.add(
+                    egui::Slider::new(&mut v, *min..=*max)
+                        .step_by(*step as f64)
+                        .suffix(format!(" {unit}")),
+                );
                 if r.changed() {
                     *scratch = Some(SettingValue::Int(v));
                 }
@@ -253,16 +305,26 @@ pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current:
             }
             SettingKind::Choice { options } => {
                 let cur = match current {
-                    Some(SettingValue::Int(i)) => options.iter().find(|o| o.value == *i).map(|o| o.label.clone()),
+                    Some(SettingValue::Int(i)) => {
+                        options.iter().find(|o| o.value == *i).map(|o| o.label.clone())
+                    }
                     _ => None,
                 };
-                egui::ComboBox::from_id_salt(&d.key).selected_text(cur.unwrap_or_else(|| "Not set".into())).show_ui(ui, |ui| {
-                    for o in options {
-                        if ui.selectable_label(matches!(current, Some(SettingValue::Int(i)) if *i == o.value), &o.label).clicked() {
-                            apply = Some(SettingValue::Int(o.value));
+                egui::ComboBox::from_id_salt(&d.key)
+                    .selected_text(cur.unwrap_or_else(|| "Not set".into()))
+                    .show_ui(ui, |ui| {
+                        for o in options {
+                            if ui
+                                .selectable_label(
+                                    matches!(current, Some(SettingValue::Int(i)) if *i == o.value),
+                                    &o.label,
+                                )
+                                .clicked()
+                            {
+                                apply = Some(SettingValue::Int(o.value));
+                            }
                         }
-                    }
-                });
+                    });
             }
             SettingKind::Color => {
                 let mut cval = match current {
@@ -278,22 +340,40 @@ pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current:
                     apply = Some(SettingValue::Bool(true));
                 }
             }
-            SettingKind::DpiStages { min, max, step, max_stages } => {
+            SettingKind::DpiStages {
+                min,
+                max,
+                step,
+                max_stages,
+            } => {
                 let mut d_val = match (scratch.as_ref(), current) {
-                    (Some(SettingValue::DpiStages(d)), _) | (None, Some(SettingValue::DpiStages(d))) => d.clone(),
-                    _ => DpiStages { stages: vec![400, 800, 1600], active: 1 },
+                    (Some(SettingValue::DpiStages(d)), _) | (None, Some(SettingValue::DpiStages(d))) => {
+                        d.clone()
+                    }
+                    _ => DpiStages {
+                        stages: vec![400, 800, 1600],
+                        active: 1,
+                    },
                 };
                 ui.vertical(|ui| {
                     let mut changed = false;
                     let mut remove = None;
                     for (i, s) in d_val.stages.iter_mut().enumerate() {
                         ui.horizontal(|ui| {
-                            if ui.radio(d_val.active as usize == i, "").on_hover_text("Active stage").clicked() {
+                            if ui
+                                .radio(d_val.active as usize == i, "")
+                                .on_hover_text("Active stage")
+                                .clicked()
+                            {
                                 d_val.active = i as u8;
                                 changed = true;
                             }
                             let mut v = *s;
-                            let r = ui.add(egui::Slider::new(&mut v, *min..=*max).step_by(*step as f64).suffix(" DPI"));
+                            let r = ui.add(
+                                egui::Slider::new(&mut v, *min..=*max)
+                                    .step_by(*step as f64)
+                                    .suffix(" DPI"),
+                            );
                             if r.changed() {
                                 *s = v;
                                 changed = true;
@@ -303,12 +383,12 @@ pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current:
                             }
                         });
                     }
-                    if let Some(i) = remove {
-                        if d_val.stages.len() > 1 {
-                            d_val.stages.remove(i);
-                            d_val.active = d_val.active.min(d_val.stages.len() as u8 - 1);
-                            changed = true;
-                        }
+                    if let Some(i) = remove
+                        && d_val.stages.len() > 1
+                    {
+                        d_val.stages.remove(i);
+                        d_val.active = d_val.active.min(d_val.stages.len() as u8 - 1);
+                        changed = true;
                     }
                     ui.horizontal(|ui| {
                         if d_val.stages.len() < *max_stages as usize && ui.button("+ Add stage").clicked() {
@@ -324,15 +404,23 @@ pub fn setting_editor(ui: &mut Ui, col: &Colors, d: &SettingDescriptor, current:
                             *scratch = None;
                         }
                         if current.is_none() && scratch.is_none() {
-                            ui.label(RichText::new("Current DPI can't be read from this mouse; set it here.").size(11.5).color(col.muted));
+                            ui.label(
+                                RichText::new("Current DPI can't be read from this mouse; set it here.")
+                                    .size(11.5)
+                                    .color(col.muted),
+                            );
                         }
                     });
                 });
             }
         }
         if d.stored_on_device && !matches!(d.kind, SettingKind::Status | SettingKind::Action { .. }) {
-            ui.label(RichText::new("on-device").size(10.5).color(c(embersync_core::Rgb::new(120, 120, 140))))
-                .on_hover_text("The device remembers this after you use “Save to device”, where available.");
+            ui.label(
+                RichText::new("on-device")
+                    .size(10.5)
+                    .color(c(embersync_core::Rgb::new(120, 120, 140))),
+            )
+            .on_hover_text("The device remembers this after you use “Save to device”, where available.");
         }
     });
     apply

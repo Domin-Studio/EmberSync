@@ -95,7 +95,11 @@ pub struct Engine {
 impl Engine {
     /// `hid_enabled = false` gives a hardware-free engine (tests, benchmarks).
     pub fn new(mut cfg: ServiceConfig, mut plugins: Option<Box<dyn PluginHost>>, hid_enabled: bool) -> Self {
-        let warnings: Vec<String> = cfg.validate().into_iter().map(|f| format!("Config repaired: {f}")).collect();
+        let warnings: Vec<String> = cfg
+            .validate()
+            .into_iter()
+            .map(|f| format!("Config repaired: {f}"))
+            .collect();
         if let Some(p) = plugins.as_mut() {
             p.reload(&cfg.plugins);
         }
@@ -197,7 +201,8 @@ impl Engine {
         }
         refresh_status(&mut slot);
         self.slots.push(slot);
-        self.slots.sort_by(|a, b| a.driver.info().id.cmp(&b.driver.info().id));
+        self.slots
+            .sort_by(|a, b| a.driver.info().id.cmp(&b.driver.info().id));
         self.needs_render = true;
     }
 
@@ -246,9 +251,20 @@ impl Engine {
             let info = s.driver.info();
             let start = self.positions.len();
             if !self.cfg.disabled_devices.contains(&info.id) {
-                let placement = self.cfg.layout.placements.get(&info.id).copied().map(Placement::sanitized).unwrap_or(
-                    Placement { x: 0.05, y: 0.05, w: 0.9, h: 0.1, rotation: 0 },
-                );
+                let placement = self
+                    .cfg
+                    .layout
+                    .placements
+                    .get(&info.id)
+                    .copied()
+                    .map(Placement::sanitized)
+                    .unwrap_or(Placement {
+                        x: 0.05,
+                        y: 0.05,
+                        w: 0.9,
+                        h: 0.1,
+                        rotation: 0,
+                    });
                 local.clear();
                 info.local_positions(&mut local);
                 self.positions.extend(local.iter().map(|p| placement.map(*p)));
@@ -266,7 +282,10 @@ impl Engine {
         let base = match self.factory_create(&lighting.base) {
             Some(e) => Some(e),
             None => {
-                let w = format!("Effect '{}' is unavailable (plugin disabled or removed); showing a static colour.", lighting.base.effect);
+                let w = format!(
+                    "Effect '{}' is unavailable (plugin disabled or removed); showing a static colour.",
+                    lighting.base.effect
+                );
                 if !self.warnings.contains(&w) {
                     self.warnings.push(w);
                 }
@@ -274,10 +293,15 @@ impl Engine {
             }
         };
         if let Some(effect) = base {
-            self.layers.push(Layer { range: 0..self.positions.len(), effect });
+            self.layers.push(Layer {
+                range: 0..self.positions.len(),
+                effect,
+            });
         }
         for a in &lighting.overrides {
-            let Some(range) = self.target_range(&a.target) else { continue };
+            let Some(range) = self.target_range(&a.target) else {
+                continue;
+            };
             if let Some(effect) = self.factory_create(&a.spec) {
                 self.layers.push(Layer { range, effect });
             }
@@ -324,7 +348,10 @@ impl Engine {
         let identifying = self.slots.iter().any(|s| s.identify_until.is_some());
         let periodic = (self.animated || identifying) && !self.locked;
         let due = self.needs_render
-            || (periodic && self.last_frame.is_none_or(|l| now.duration_since(l) + FRAME_SLACK >= frame_interval));
+            || (periodic
+                && self
+                    .last_frame
+                    .is_none_or(|l| now.duration_since(l) + FRAME_SLACK >= frame_interval));
         if due {
             if self.positions.is_empty() {
                 self.needs_render = false;
@@ -371,7 +398,10 @@ impl Engine {
 
     fn render_and_send(&mut self, now: Instant) {
         let t0 = Instant::now();
-        let dt = self.last_frame.map_or(0.0, |l| now.duration_since(l).as_secs_f32()).min(0.25);
+        let dt = self
+            .last_frame
+            .map_or(0.0, |l| now.duration_since(l).as_secs_f32())
+            .min(0.25);
         self.last_frame = Some(now);
         self.needs_render = false;
         self.inputs.snapshot(&mut self.input_frame);
@@ -381,15 +411,25 @@ impl Engine {
             if r.end > self.frame.len() {
                 continue;
             }
-            let ctx = RenderCtx { t, dt, positions: &self.positions[r.clone()], inputs: &self.input_frame };
+            let ctx = RenderCtx {
+                t,
+                dt,
+                positions: &self.positions[r.clone()],
+                inputs: &self.input_frame,
+            };
             let frame = &mut self.frame[r];
             // A buggy effect must not take the service down: catch and blank the layer.
-            let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| layer.effect.render(&ctx, frame)));
+            let res =
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| layer.effect.render(&ctx, frame)));
             if res.is_err() {
                 frame.fill(Rgb::BLACK);
             }
         }
-        let brightness = if self.locked { 0 } else { self.cfg.active_profile().lighting.brightness };
+        let brightness = if self.locked {
+            0
+        } else {
+            self.cfg.active_profile().lighting.brightness
+        };
         if brightness < 100 {
             let b = (brightness as u32 * 255 / 100) as u8;
             self.frame.iter_mut().for_each(|c| *c = c.scale_u8(b));
@@ -404,7 +444,7 @@ impl Engine {
             }
             let slice = &mut self.frame[s.range.clone()];
             if s.identify_until.is_some() {
-                let on = (now.duration_since(self.started).as_millis() / 250) % 2 == 0;
+                let on = (now.duration_since(self.started).as_millis() / 250).is_multiple_of(2);
                 slice.fill(if on { Rgb::WHITE } else { Rgb::BLACK });
             }
             if s.last_sent.as_slice() == &*slice {
@@ -431,7 +471,9 @@ impl Engine {
 
     fn keepalives(&mut self, now: Instant) {
         for s in &mut self.slots {
-            let (Some(k), Some(w)) = (s.driver.keepalive(), s.last_write) else { continue };
+            let (Some(k), Some(w)) = (s.driver.keepalive(), s.last_write) else {
+                continue;
+            };
             if now.duration_since(w) >= k && !s.last_sent.is_empty() {
                 s.driver.submit(&s.last_sent);
                 s.last_write = Some(now);
@@ -536,7 +578,12 @@ impl Engine {
                 .map(|s| {
                     let info = s.driver.info().clone();
                     DeviceEntry {
-                        display_name: self.cfg.device_names.get(&info.id).cloned().unwrap_or_else(|| info.name.clone()),
+                        display_name: self
+                            .cfg
+                            .device_names
+                            .get(&info.id)
+                            .cloned()
+                            .unwrap_or_else(|| info.name.clone()),
                         enabled: !self.cfg.disabled_devices.contains(&info.id),
                         connected: !s.driver.is_gone(),
                         placement: self
@@ -545,7 +592,13 @@ impl Engine {
                             .placements
                             .get(&info.id)
                             .copied()
-                            .unwrap_or(Placement { x: 0.05, y: 0.05, w: 0.9, h: 0.1, rotation: 0 }),
+                            .unwrap_or(Placement {
+                                x: 0.05,
+                                y: 0.05,
+                                w: 0.9,
+                                h: 0.1,
+                                rotation: 0,
+                            }),
                         values: s.values.clone(),
                         last_error: s.driver.last_error().or_else(|| s.last_error.clone()),
                         info,
@@ -560,13 +613,21 @@ impl Engine {
             render: self.cfg.render.clone(),
             demo_devices: self.cfg.demo_devices,
             developer_mode: settings.developer_mode,
-            plugins: self.plugins.as_ref().map(|p| p.summaries(settings)).unwrap_or_default(),
+            plugins: self
+                .plugins
+                .as_ref()
+                .map(|p| p.summaries(settings))
+                .unwrap_or_default(),
             stats: EngineStats {
                 animated: self.animated,
                 target_fps: self.cfg.render.max_fps,
                 measured_fps: if self.animated { self.meter.fps } else { 0.0 },
                 frame_time_us: self.meter.frame_us,
-                device_writes_per_sec: if self.animated { self.meter.writes_per_sec } else { 0.0 },
+                device_writes_per_sec: if self.animated {
+                    self.meter.writes_per_sec
+                } else {
+                    0.0
+                },
                 frames_deduplicated: self.meter.dedup,
                 working_set_bytes: ws,
                 private_bytes: pb,
@@ -599,7 +660,9 @@ impl Engine {
         self.slots
             .iter_mut()
             .find(|s| &s.driver.info().id == id)
-            .ok_or_else(|| Response::Error { message: format!("device {id} is not connected") })
+            .ok_or_else(|| Response::Error {
+                message: format!("device {id} is not connected"),
+            })
     }
 
     // ---------------------------------------------------------------- requests
@@ -611,12 +674,19 @@ impl Engine {
     fn handle_inner(&mut self, req: Request) -> Result<Response, Response> {
         let err = |m: String| Response::Error { message: m };
         Ok(match req {
-            Request::Hello { .. } => {
-                Response::Hello { service_version: embersync_core::APP_VERSION.into(), protocol: PROTOCOL_VERSION }
-            }
-            Request::GetState => Response::State { state: Box::new(self.state()) },
-            Request::GetFrame => Response::Frame { frame: self.snapshot() },
-            Request::ListEffects => Response::Effects { effects: self.effect_descriptors() },
+            Request::Hello { .. } => Response::Hello {
+                service_version: embersync_core::APP_VERSION.into(),
+                protocol: PROTOCOL_VERSION,
+            },
+            Request::GetState => Response::State {
+                state: Box::new(self.state()),
+            },
+            Request::GetFrame => Response::Frame {
+                frame: self.snapshot(),
+            },
+            Request::ListEffects => Response::Effects {
+                effects: self.effect_descriptors(),
+            },
             Request::SetLighting { mut lighting } => {
                 lighting.brightness = lighting.brightness.min(100);
                 self.cfg.active_profile_mut().lighting = lighting;
@@ -665,11 +735,24 @@ impl Engine {
             }
             Request::SetDeviceSetting { device, key, value } => {
                 let slot = self.slot_mut(&device)?;
-                let kind = slot.driver.info().settings.iter().find(|s| s.key == key).map(|d| d.kind.clone());
-                slot.driver.apply_setting(&key, &value).map_err(|e| err(e.to_string()))?;
+                let kind = slot
+                    .driver
+                    .info()
+                    .settings
+                    .iter()
+                    .find(|s| s.key == key)
+                    .map(|d| d.kind.clone());
+                slot.driver
+                    .apply_setting(&key, &value)
+                    .map_err(|e| err(e.to_string()))?;
                 if !matches!(kind, Some(SettingKind::Action { .. })) {
                     slot.values.insert(key.clone(), value.clone());
-                    self.cfg.active_profile_mut().device_settings.entry(device).or_default().insert(key, value);
+                    self.cfg
+                        .active_profile_mut()
+                        .device_settings
+                        .entry(device)
+                        .or_default()
+                        .insert(key, value);
                     self.cfg_dirty = true;
                 }
                 Response::Ok
@@ -686,7 +769,9 @@ impl Engine {
             }
             Request::ResizeZone { device, zone, leds } => {
                 let slot = self.slot_mut(&device)?;
-                slot.driver.resize_zone(&zone, leds).map_err(|e| err(e.to_string()))?;
+                slot.driver
+                    .resize_zone(&zone, leds)
+                    .map_err(|e| err(e.to_string()))?;
                 self.cfg.zone_sizes.entry(device).or_default().insert(zone, leds);
                 self.cfg_dirty = true;
                 self.rebuild();
@@ -771,10 +856,12 @@ impl Engine {
                 self.reload_plugins();
                 Response::Ok
             }
-            Request::GetPluginLog { id } => {
-                Response::Log { lines: self.plugins.as_ref().map(|p| p.log(&id)).unwrap_or_default() }
-            }
-            Request::GetDiagnostics => Response::Diagnostics { report: self.diagnostics() },
+            Request::GetPluginLog { id } => Response::Log {
+                lines: self.plugins.as_ref().map(|p| p.log(&id)).unwrap_or_default(),
+            },
+            Request::GetDiagnostics => Response::Diagnostics {
+                report: self.diagnostics(),
+            },
             Request::Shutdown => Response::Ok, // handled by the service loop
         })
     }
@@ -811,7 +898,11 @@ impl Engine {
             st.stats.frames_deduplicated
         );
         let _ = writeln!(r, "Inputs: {:?}", st.stats.active_inputs);
-        let _ = writeln!(r, "Active profile: {} / effect {}", st.active_profile, st.lighting.base.effect);
+        let _ = writeln!(
+            r,
+            "Active profile: {} / effect {}",
+            st.active_profile, st.lighting.base.effect
+        );
         let _ = writeln!(r, "\nDevices ({}):", st.devices.len());
         for d in &st.devices {
             let _ = writeln!(
@@ -824,13 +915,20 @@ impl Engine {
                 d.info.firmware,
                 d.info.led_count(),
                 d.enabled,
-                self.slots.iter().find(|s| s.driver.info().id == d.info.id).map_or(0, |s| s.driver.write_us()),
+                self.slots
+                    .iter()
+                    .find(|s| s.driver.info().id == d.info.id)
+                    .map_or(0, |s| s.driver.write_us()),
                 d.last_error
             );
         }
         let _ = writeln!(r, "\nPlugins ({}):", st.plugins.len());
         for p in &st.plugins {
-            let _ = writeln!(r, "- {} {} enabled={} loaded={} error={:?}", p.id, p.version, p.enabled, p.loaded, p.error);
+            let _ = writeln!(
+                r,
+                "- {} {} enabled={} loaded={} error={:?}",
+                p.id, p.version, p.enabled, p.loaded, p.error
+            );
         }
         let _ = writeln!(r, "\nWarnings:");
         for w in &st.warnings {

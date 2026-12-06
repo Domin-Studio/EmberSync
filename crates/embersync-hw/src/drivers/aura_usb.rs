@@ -54,7 +54,9 @@ fn request<T: Transport>(t: &mut T, cmd: u8, expect: u8) -> Result<[u8; REPORT],
             return Ok(inp);
         }
     }
-    Err(HwError::Protocol(format!("no 0x{expect:02x} response to 0x{cmd:02x}")))
+    Err(HwError::Protocol(format!(
+        "no 0x{expect:02x} response to 0x{cmd:02x}"
+    )))
 }
 
 impl<T: Transport> AuraUsb<T> {
@@ -114,19 +116,39 @@ impl<T: Transport> AuraUsb<T> {
             vendor: "ASUS".into(),
             kind: DeviceKind::Motherboard,
             driver: "asus-aura-usb".into(),
-            connection: Connection::Usb { vid, pid, interface: 2 },
+            connection: Connection::Usb {
+                vid,
+                pid,
+                interface: 2,
+            },
             support,
             firmware: Some(firmware),
             zones,
-            capabilities: Capabilities { direct_lighting: true, firmware_info: true, ..Default::default() },
+            capabilities: Capabilities {
+                direct_lighting: true,
+                firmware_info: true,
+                ..Default::default()
+            },
             settings: vec![],
             notes: vec![
-                "ARGB header LED counts cannot be detected by the controller: set them on the Layout page.".into(),
-                "Close Armoury Crate / other RGB software: two apps driving the controller will flicker.".into(),
+                "ARGB header LED counts cannot be detected by the controller: set them on the Layout page."
+                    .into(),
+                "Close Armoury Crate / other RGB software: two apps driving the controller will flicker."
+                    .into(),
                 "12V (non-addressable) RGB headers are not yet exposed.".into(),
             ],
         };
-        Ok(Self { t, key, info, mb_leds, headers, mb_effect_ch, argb_effect_ch0, direct_ready: false, buf: [0; REPORT] })
+        Ok(Self {
+            t,
+            key,
+            info,
+            mb_leds,
+            headers,
+            mb_effect_ch,
+            argb_effect_ch0,
+            direct_ready: false,
+            buf: [0; REPORT],
+        })
     }
 
     fn enter_direct(&mut self) -> Result<(), HwError> {
@@ -166,7 +188,9 @@ impl<T: Transport> AuraUsb<T> {
 
 fn firmware_unique(key: &str) -> String {
     // The HID instance path segment is stable per USB port; use a short hash of it.
-    let h = key.bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
+    let h = key.bytes().fold(0xcbf29ce484222325u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(0x100000001b3)
+    });
     format!("{:08x}", h as u32)
 }
 
@@ -182,7 +206,12 @@ impl<T: Transport> Driver for AuraUsb<T> {
             self.enter_direct()?;
         }
         let mut off = 0;
-        let zones: Vec<(String, usize)> = self.info.zones.iter().map(|z| (z.id.clone(), z.led_count as usize)).collect();
+        let zones: Vec<(String, usize)> = self
+            .info
+            .zones
+            .iter()
+            .map(|z| (z.id.clone(), z.led_count as usize))
+            .collect();
         for (id, n) in zones {
             let slice = &colors[off..(off + n).min(colors.len())];
             off += n;
@@ -192,7 +221,10 @@ impl<T: Transport> Driver for AuraUsb<T> {
             let ch = if id == "onboard" {
                 MAINBOARD_DIRECT_CH
             } else {
-                id.trim_start_matches("argb").parse::<u8>().unwrap_or(1).saturating_sub(1)
+                id.trim_start_matches("argb")
+                    .parse::<u8>()
+                    .unwrap_or(1)
+                    .saturating_sub(1)
             };
             self.send_direct(ch, slice)?;
         }
@@ -227,17 +259,36 @@ mod tests {
     }
 
     fn writes(m: &MockTransport) -> Vec<Vec<u8>> {
-        m.sent().into_iter().filter_map(|s| if let Sent::Write(w) = s { Some(w) } else { None }).collect()
+        m.sent()
+            .into_iter()
+            .filter_map(|s| if let Sent::Write(w) = s { Some(w) } else { None })
+            .collect()
     }
 
     #[test]
     fn probes_and_builds_zones() {
         let m = script("AULA3-6K75-0207", 3, 2);
         let sizes = |_: &DeviceId, z: &str| if z == "argb2" { Some(30) } else { None };
-        let d = AuraUsb::open(m.clone(), "k".into(), 0x0B05, 0x1939, SupportLevel::Experimental, &sizes).unwrap();
+        let d = AuraUsb::open(
+            m.clone(),
+            "k".into(),
+            0x0B05,
+            0x1939,
+            SupportLevel::Experimental,
+            &sizes,
+        )
+        .unwrap();
         assert_eq!(d.info.firmware.as_deref(), Some("AULA3-6K75-0207"));
-        let ids: Vec<_> = d.info.zones.iter().map(|z| (z.id.as_str(), z.led_count)).collect();
-        assert_eq!(ids, vec![("onboard", 2), ("argb1", 0), ("argb2", 30), ("argb3", 0)]);
+        let ids: Vec<_> = d
+            .info
+            .zones
+            .iter()
+            .map(|z| (z.id.as_str(), z.led_count))
+            .collect();
+        assert_eq!(
+            ids,
+            vec![("onboard", 2), ("argb1", 0), ("argb2", 30), ("argb3", 0)]
+        );
         let w = writes(&m);
         assert_eq!(&w[0][..2], &[0xEC, 0x82]);
         assert_eq!(&w[1][..2], &[0xEC, 0xB0]);
@@ -251,7 +302,15 @@ mod tests {
     fn direct_frames_use_correct_channels_and_apply_bit() {
         let m = script("AULA3-6K75-0207", 1, 2);
         let sizes = |_: &DeviceId, _: &str| Some(25);
-        let mut d = AuraUsb::open(m.clone(), "k".into(), 0x0B05, 0x1939, SupportLevel::Experimental, &sizes).unwrap();
+        let mut d = AuraUsb::open(
+            m.clone(),
+            "k".into(),
+            0x0B05,
+            0x1939,
+            SupportLevel::Experimental,
+            &sizes,
+        )
+        .unwrap();
         m.clear();
         let colors: Vec<Rgb> = (0..27).map(|i| Rgb::new(i as u8, 1, 2)).collect();
         d.set_colors(&colors).unwrap();
@@ -275,7 +334,15 @@ mod tests {
     #[test]
     fn ar32_firmware_channel_quirk() {
         let m = script("AULA3-AR32-0207", 2, 1);
-        let mut d = AuraUsb::open(m.clone(), "k".into(), 0x0B05, 0x1939, SupportLevel::Experimental, &|_, _| Some(1)).unwrap();
+        let mut d = AuraUsb::open(
+            m.clone(),
+            "k".into(),
+            0x0B05,
+            0x1939,
+            SupportLevel::Experimental,
+            &|_, _| Some(1),
+        )
+        .unwrap();
         m.clear();
         d.set_colors(&[Rgb::BLACK; 3]).unwrap();
         let w = writes(&m);
@@ -287,14 +354,29 @@ mod tests {
     #[test]
     fn missing_response_is_error_not_panic() {
         let m = MockTransport::new();
-        let r = AuraUsb::open(m, "k".into(), 0x0B05, 0x1939, SupportLevel::Experimental, &|_, _| None);
+        let r = AuraUsb::open(
+            m,
+            "k".into(),
+            0x0B05,
+            0x1939,
+            SupportLevel::Experimental,
+            &|_, _| None,
+        );
         assert!(matches!(r, Err(HwError::Protocol(_))));
     }
 
     #[test]
     fn resize_respects_bounds() {
         let m = script("X", 1, 0);
-        let mut d = AuraUsb::open(m, "k".into(), 0x0B05, 0x1939, SupportLevel::Experimental, &|_, _| None).unwrap();
+        let mut d = AuraUsb::open(
+            m,
+            "k".into(),
+            0x0B05,
+            0x1939,
+            SupportLevel::Experimental,
+            &|_, _| None,
+        )
+        .unwrap();
         assert!(d.resize_zone("argb1", 60).is_ok());
         assert!(d.resize_zone("argb1", MAX_ARGB_LEDS + 1).is_err());
         assert!(d.resize_zone("nope", 1).is_err());

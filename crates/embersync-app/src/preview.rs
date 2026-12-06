@@ -25,7 +25,13 @@ pub struct Previews {
 
 impl Default for Previews {
     fn default() -> Self {
-        Self { factory: BuiltinFactory::default(), slots: HashMap::new(), grids: HashMap::new(), inputs: InputFrame::default(), start: Instant::now() }
+        Self {
+            factory: BuiltinFactory::default(),
+            slots: HashMap::new(),
+            grids: HashMap::new(),
+            inputs: InputFrame::default(),
+            start: Instant::now(),
+        }
     }
 }
 
@@ -47,7 +53,11 @@ impl Previews {
         s.pixels.clear();
         for y in 0..9 {
             for x in 0..16 {
-                s.pixels.push(Rgb::from_hsv(x as f32 * 12.0 + t * 40.0 + y as f32 * 8.0, 0.85, 0.9));
+                s.pixels.push(Rgb::from_hsv(
+                    x as f32 * 12.0 + t * 40.0 + y as f32 * 8.0,
+                    0.85,
+                    0.9,
+                ));
             }
         }
         self.inputs.sensors.cpu_load = Some(50.0 + 45.0 * (t * 0.7).sin());
@@ -62,23 +72,41 @@ impl Previews {
         let key = serde_json::to_string(spec).unwrap_or_default();
         let n = cols * rows;
         let grid = self.grids.entry((cols, rows)).or_insert_with(|| {
-            (0..n).map(|i| [((i % cols) as f32 + 0.5) / cols as f32, ((i / cols) as f32 + 0.5) / rows as f32]).collect()
+            (0..n)
+                .map(|i| {
+                    [
+                        ((i % cols) as f32 + 0.5) / cols as f32,
+                        ((i / cols) as f32 + 0.5) / rows as f32,
+                    ]
+                })
+                .collect()
         });
-        let rebuild = self.slots.get(id).is_none_or(|s| s.key != key || s.out.len() != n);
+        let rebuild = self
+            .slots
+            .get(id)
+            .is_none_or(|s| s.key != key || s.out.len() != n);
         if rebuild {
             let effect = self.factory.create(spec)?;
-            self.slots.insert(id.to_string(), Slot { key, effect, out: vec![Rgb::BLACK; n], last_t: t });
+            self.slots.insert(
+                id.to_string(),
+                Slot {
+                    key,
+                    effect,
+                    out: vec![Rgb::BLACK; n],
+                    last_t: t,
+                },
+            );
         }
         let slot = self.slots.get_mut(id)?;
         let dt = (t - slot.last_t).clamp(0.0, 0.1);
         slot.last_t = t;
-        let ctx = RenderCtx { t, dt, positions: grid, inputs: &self.inputs };
+        let ctx = RenderCtx {
+            t,
+            dt,
+            positions: grid,
+            inputs: &self.inputs,
+        };
         slot.effect.render(&ctx, &mut slot.out);
         Some(&slot.out)
-    }
-
-    /// Whether this effect can be previewed locally (built-ins only).
-    pub fn supports(&self, effect_id: &str) -> bool {
-        effect_id.starts_with("builtin:")
     }
 }

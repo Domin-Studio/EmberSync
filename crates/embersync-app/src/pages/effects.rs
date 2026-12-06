@@ -29,7 +29,9 @@ fn load_presets() -> Vec<(std::path::PathBuf, EffectPreset)> {
             if bytes.len() > 64 * 1024 {
                 return None;
             }
-            serde_json::from_slice::<EffectPreset>(&bytes).ok().map(|p| (e.path(), p))
+            serde_json::from_slice::<EffectPreset>(&bytes)
+                .ok()
+                .map(|p| (e.path(), p))
         })
         .collect();
     v.sort_by(|a, b| a.1.name.cmp(&b.1.name));
@@ -244,8 +246,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         match &app.fx.target {
             None => lighting.base = spec,
             Some(dev) => {
-                lighting.overrides.retain(|o| !matches!(&o.target, Target::Device { device } if device == dev));
-                lighting.overrides.push(embersync_core::effect::Assignment { target: Target::Device { device: dev.clone() }, spec });
+                lighting
+                    .overrides
+                    .retain(|o| !matches!(&o.target, Target::Device { device } if device == dev));
+                lighting.overrides.push(embersync_core::effect::Assignment {
+                    target: Target::Device { device: dev.clone() },
+                    spec,
+                });
             }
         }
         app.send(Request::SetLighting { lighting });

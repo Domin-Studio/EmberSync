@@ -71,34 +71,45 @@ fn main() {
                 continue;
             }
             for line in 0..8i32 {
-            for addr in [0x29u8, 0x2A, 0x67, 0x68] {
-                let mut read = |reg: u8| -> Result<u8, i32> {
-                    let mut b: c_char = 0;
-                    let mut req = AdlI2c {
-                        iSize: std::mem::size_of::<AdlI2c>() as i32,
-                        iLine: line,
-                        iAddress: (addr as i32) << 1,
-                        iOffset: reg as i32,
-                        iAction: ADL_DL_I2C_ACTIONREAD,
-                        iSpeed: 100,
-                        iDataSize: 1,
-                        pcData: &mut b,
+                for addr in [0x29u8, 0x2A, 0x67, 0x68] {
+                    let read = |reg: u8| -> Result<u8, i32> {
+                        let mut b: c_char = 0;
+                        let mut req = AdlI2c {
+                            iSize: std::mem::size_of::<AdlI2c>() as i32,
+                            iLine: line,
+                            iAddress: (addr as i32) << 1,
+                            iOffset: reg as i32,
+                            iAction: ADL_DL_I2C_ACTIONREAD,
+                            iSpeed: 100,
+                            iDataSize: 1,
+                            pcData: &mut b,
+                        };
+                        let r = i2c(ctx, idx, &mut req);
+                        if r == 0 { Ok(b as u8) } else { Err(r) }
                     };
-                    let r = i2c(ctx, idx, &mut req);
-                    if r == 0 { Ok(b as u8) } else { Err(r) }
-                };
-                match (read(0x20), read(0x21)) {
-                    (Ok(hi), Ok(lo)) => {
-                        let magic = ((hi as u16) << 8) | lo as u16;
-                        println!("adapter {idx} line {line} addr 0x{addr:02X}: reg20/21 = 0x{magic:04X}{}", if magic == 0x1589 { "  <-- ASUS Aura GPU signature" } else { "" });
-                        if magic == 0x1589 {
-                            let rgbm: Vec<String> = (0x04..=0x07).map(|r| read(r).map(|v| format!("{v:02X}")).unwrap_or("??".into())).collect();
-                            println!("    R G B mode = {}", rgbm.join(" "));
+                    match (read(0x20), read(0x21)) {
+                        (Ok(hi), Ok(lo)) => {
+                            let magic = ((hi as u16) << 8) | lo as u16;
+                            println!(
+                                "adapter {idx} line {line} addr 0x{addr:02X}: reg20/21 = 0x{magic:04X}{}",
+                                if magic == 0x1589 {
+                                    "  <-- ASUS Aura GPU signature"
+                                } else {
+                                    ""
+                                }
+                            );
+                            if magic == 0x1589 {
+                                let rgbm: Vec<String> = (0x04..=0x07)
+                                    .map(|r| read(r).map(|v| format!("{v:02X}")).unwrap_or("??".into()))
+                                    .collect();
+                                println!("    R G B mode = {}", rgbm.join(" "));
+                            }
+                        }
+                        (e1, e2) => {
+                            let _ = (e1, e2);
                         }
                     }
-                    (e1, e2) => { let _ = (e1, e2); }
                 }
-            }
             }
         }
     }

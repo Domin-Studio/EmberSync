@@ -14,7 +14,10 @@ impl MockHttp {
             url_prefix.into(),
             HttpResponse {
                 status,
-                headers: headers.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect(),
+                headers: headers
+                    .iter()
+                    .map(|(a, b)| (a.to_string(), b.to_string()))
+                    .collect(),
                 body: body.to_vec(),
             },
         ));
@@ -26,9 +29,15 @@ impl MockHttp {
 
 impl Http for MockHttp {
     fn get(&self, url: &str, headers: &[(&str, String)], _limit: usize) -> Result<HttpResponse, String> {
-        self.seen.lock().unwrap().push((url.into(), headers.iter().map(|(a, b)| (a.to_string(), b.clone())).collect()));
+        self.seen.lock().unwrap().push((
+            url.into(),
+            headers.iter().map(|(a, b)| (a.to_string(), b.clone())).collect(),
+        ));
         let (prefix, resp) = self.script.lock().unwrap().pop_front().ok_or("network down")?;
-        assert!(url.starts_with(&prefix), "unexpected request {url}, expected {prefix}");
+        assert!(
+            url.starts_with(&prefix),
+            "unexpected request {url}, expected {prefix}"
+        );
         Ok(resp)
     }
     fn backoff_base(&self) -> Duration {
@@ -97,7 +106,12 @@ fn catalogue_is_sanitised_and_searchable() {
 fn etag_cache_and_ttl() {
     let http = MockHttp::default();
     let (_d, m) = market(&http);
-    http.push(OFFICIAL_PLUGINS, 200, &[("etag", "\"v1\"")], &catalogue_json(&"a".repeat(64)));
+    http.push(
+        OFFICIAL_PLUGINS,
+        200,
+        &[("etag", "\"v1\"")],
+        &catalogue_json(&"a".repeat(64)),
+    );
     let (c, info) = m.fetch_catalogue(OFFICIAL_PLUGINS, false).unwrap();
     assert_eq!(c.entries.len(), 1);
     assert!(!info.from_cache);
@@ -110,8 +124,19 @@ fn etag_cache_and_ttl() {
     let (_, info) = m.fetch_catalogue(OFFICIAL_PLUGINS, true).unwrap();
     assert!(info.revalidated);
     let seen = http.seen.lock().unwrap();
-    assert!(seen[1].1.iter().any(|(k, v)| k == "If-None-Match" && v == "\"v1\""));
-    assert!(!seen[1].1.iter().any(|(k, _)| k.eq_ignore_ascii_case("authorization")), "never send tokens");
+    assert!(
+        seen[1]
+            .1
+            .iter()
+            .any(|(k, v)| k == "If-None-Match" && v == "\"v1\"")
+    );
+    assert!(
+        !seen[1]
+            .1
+            .iter()
+            .any(|(k, _)| k.eq_ignore_ascii_case("authorization")),
+        "never send tokens"
+    );
 }
 
 #[test]
@@ -119,10 +144,24 @@ fn rate_limit_falls_back_to_cache() {
     let http = MockHttp::default();
     let (_d, m) = market(&http);
     let url = "https://api.github.com/repos/alice/aurora/releases/latest";
-    http.push(url, 403, &[("x-ratelimit-remaining", "0"), ("x-ratelimit-reset", "9999999999")], b"");
-    assert!(matches!(m.get_cached(url, true, 1000), Err(MarketError::RateLimited(_))));
+    http.push(
+        url,
+        403,
+        &[
+            ("x-ratelimit-remaining", "0"),
+            ("x-ratelimit-reset", "9999999999"),
+        ],
+        b"",
+    );
+    assert!(matches!(
+        m.get_cached(url, true, 1000),
+        Err(MarketError::RateLimited(_))
+    ));
     // While limited, api.github.com is not contacted again.
-    assert!(matches!(m.get_cached(url, true, 1000), Err(MarketError::RateLimited(_))));
+    assert!(matches!(
+        m.get_cached(url, true, 1000),
+        Err(MarketError::RateLimited(_))
+    ));
     assert_eq!(http.calls(), 1);
     // Raw catalogue host is not the API and keeps working; cached data is served when limited.
     http.push(OFFICIAL_PLUGINS, 200, &[], &catalogue_json(&"a".repeat(64)));
@@ -138,7 +177,12 @@ fn retries_transient_errors_with_backoff() {
     let (_d, m) = market(&http);
     http.push(OFFICIAL_THEMES, 502, &[], b"");
     http.push(OFFICIAL_THEMES, 503, &[], b"");
-    http.push(OFFICIAL_THEMES, 200, &[], br#"{"schema":1,"kind":"themes","entries":[]}"#);
+    http.push(
+        OFFICIAL_THEMES,
+        200,
+        &[],
+        br#"{"schema":1,"kind":"themes","entries":[]}"#,
+    );
     let (c, _) = m.fetch_catalogue(OFFICIAL_THEMES, true).unwrap();
     assert_eq!(c.kind, CatalogueKind::Themes);
     assert_eq!(http.calls(), 3);
@@ -148,9 +192,15 @@ fn retries_transient_errors_with_backoff() {
 fn network_down_without_cache_is_an_error_not_a_panic() {
     let http = MockHttp::default();
     let (_d, m) = market(&http);
-    assert!(matches!(m.fetch_catalogue(OFFICIAL_PLUGINS, true), Err(MarketError::Network(_))));
+    assert!(matches!(
+        m.fetch_catalogue(OFFICIAL_PLUGINS, true),
+        Err(MarketError::Network(_))
+    ));
     http.push(OFFICIAL_PLUGINS, 404, &[], b"");
-    assert!(matches!(m.fetch_catalogue(OFFICIAL_PLUGINS, true), Err(MarketError::NotFound(_))));
+    assert!(matches!(
+        m.fetch_catalogue(OFFICIAL_PLUGINS, true),
+        Err(MarketError::NotFound(_))
+    ));
 }
 
 #[test]
@@ -160,11 +210,19 @@ fn redirects_are_checked() {
     let body = b"hello";
     let sha = sha256_hex(body);
     let url = "https://github.com/alice/aurora/releases/download/v1.2.0/aurora.emberplugin";
-    http.push(url, 302, &[("location", "https://objects.githubusercontent.com/abc")], b"");
+    http.push(
+        url,
+        302,
+        &[("location", "https://objects.githubusercontent.com/abc")],
+        b"",
+    );
     http.push("https://objects.githubusercontent.com/abc", 200, &[], body);
     assert_eq!(m.download_verified(url, &sha, 100).unwrap(), body);
     http.push(url, 302, &[("location", "https://evil.example/payload")], b"");
-    assert!(matches!(m.download_verified(url, &sha, 100), Err(MarketError::Blocked(_))));
+    assert!(matches!(
+        m.download_verified(url, &sha, 100),
+        Err(MarketError::Blocked(_))
+    ));
 }
 
 #[test]
@@ -173,9 +231,15 @@ fn checksum_and_size_enforced() {
     let (_d, m) = market(&http);
     let url = "https://github.com/a/b/releases/download/v1/x.emberplugin";
     http.push(url, 200, &[], b"tampered");
-    assert_eq!(m.download_verified(url, &"0".repeat(64), 100), Err(MarketError::Checksum));
+    assert_eq!(
+        m.download_verified(url, &"0".repeat(64), 100),
+        Err(MarketError::Checksum)
+    );
     http.push(url, 200, &[], &[0u8; 200]);
-    assert!(matches!(m.download_verified(url, &"0".repeat(64), 100), Err(MarketError::TooLarge(_))));
+    assert!(matches!(
+        m.download_verified(url, &"0".repeat(64), 100),
+        Err(MarketError::TooLarge(_))
+    ));
     assert_eq!(m.download_verified(url, "", 100), Err(MarketError::NoChecksum));
 }
 
@@ -189,11 +253,17 @@ fn upstream_release_parsing() {
              "size": 4096, "digest": "sha256:abababababababababababababababababababababababababababababababab"}
         ]
     });
-    let r = UpstreamRelease::from_github_json(json.to_string().as_bytes(), ".emberplugin").unwrap().unwrap();
+    let r = UpstreamRelease::from_github_json(json.to_string().as_bytes(), ".emberplugin")
+        .unwrap()
+        .unwrap();
     assert_eq!(r.version, "1.3.0");
     assert_eq!(r.sha256.as_deref().map(str::len), Some(64));
     let pre = serde_json::json!({"tag_name": "v2", "prerelease": true, "assets": []});
-    assert!(UpstreamRelease::from_github_json(pre.to_string().as_bytes(), ".emberplugin").unwrap().is_none());
+    assert!(
+        UpstreamRelease::from_github_json(pre.to_string().as_bytes(), ".emberplugin")
+            .unwrap()
+            .is_none()
+    );
 }
 
 #[test]

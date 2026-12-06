@@ -101,7 +101,11 @@ pub struct OpenRgbBridge {
 
 impl Default for OpenRgbBridge {
     fn default() -> Self {
-        Self { enabled: false, host: "127.0.0.1".into(), port: 6742 }
+        Self {
+            enabled: false,
+            host: "127.0.0.1".into(),
+            port: 6742,
+        }
     }
 }
 
@@ -116,7 +120,10 @@ pub struct RenderSettings {
 
 impl Default for RenderSettings {
     fn default() -> Self {
-        Self { max_fps: 30, off_when_locked: false }
+        Self {
+            max_fps: 30,
+            off_when_locked: false,
+        }
     }
 }
 
@@ -209,16 +216,24 @@ impl ServiceConfig {
         for p in self.layout.placements.values_mut() {
             *p = p.sanitized();
         }
-        self.network_devices.retain(|d| d.led_count > 0 && d.led_count <= 4096 && !d.address.trim().is_empty());
+        self.network_devices
+            .retain(|d| d.led_count > 0 && d.led_count <= 4096 && !d.address.trim().is_empty());
         fixes
     }
 
     pub fn active_profile(&self) -> &Profile {
-        self.profiles.iter().find(|p| p.id == self.active_profile).unwrap_or(&self.profiles[0])
+        self.profiles
+            .iter()
+            .find(|p| p.id == self.active_profile)
+            .unwrap_or(&self.profiles[0])
     }
 
     pub fn active_profile_mut(&mut self) -> &mut Profile {
-        let idx = self.profiles.iter().position(|p| p.id == self.active_profile).unwrap_or(0);
+        let idx = self
+            .profiles
+            .iter()
+            .position(|p| p.id == self.active_profile)
+            .unwrap_or(0);
         &mut self.profiles[idx]
     }
 }
@@ -278,7 +293,11 @@ mod tests {
 
     #[test]
     fn validate_repairs() {
-        let mut cfg = ServiceConfig { profiles: vec![], active_profile: "nope".into(), ..Default::default() };
+        let mut cfg = ServiceConfig {
+            profiles: vec![],
+            active_profile: "nope".into(),
+            ..Default::default()
+        };
         cfg.render.max_fps = 0;
         let fixes = cfg.validate();
         assert!(!fixes.is_empty());
@@ -294,7 +313,8 @@ mod tests {
 
     #[test]
     fn unknown_fields_and_missing_fields_tolerated() {
-        let cfg: ServiceConfig = serde_json::from_str(r#"{"active_profile":"work","future_field":1}"#).unwrap();
+        let cfg: ServiceConfig =
+            serde_json::from_str(r#"{"active_profile":"work","future_field":1}"#).unwrap();
         assert_eq!(cfg.active_profile, "work");
         assert_eq!(cfg.render.max_fps, 30);
     }

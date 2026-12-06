@@ -37,13 +37,25 @@ fn state(c: &mut Client) -> Box<embersync_core::ipc::ServiceState> {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let cmd = args.first().map(String::as_str).unwrap_or("state");
-    let mut c = Client::connect(Duration::from_secs(3)).unwrap_or_else(|e| die(format!("service not reachable: {e}")));
-    let arg = |i: usize| args.get(i).cloned().unwrap_or_else(|| die(format!("missing argument {i}")));
+    let mut c = Client::connect(Duration::from_secs(3))
+        .unwrap_or_else(|e| die(format!("service not reachable: {e}")));
+    let arg = |i: usize| {
+        args.get(i)
+            .cloned()
+            .unwrap_or_else(|| die(format!("missing argument {i}")))
+    };
     match cmd {
         "state" => println!("{}", serde_json::to_string_pretty(&state(&mut c)).unwrap()),
         "devices" => {
             for d in state(&mut c).devices {
-                println!("{}  [{}]  {:?}  leds={} fw={:?}", d.display_name, d.info.id, d.info.support, d.info.led_count(), d.info.firmware);
+                println!(
+                    "{}  [{}]  {:?}  leds={} fw={:?}",
+                    d.display_name,
+                    d.info.id,
+                    d.info.support,
+                    d.info.led_count(),
+                    d.info.firmware
+                );
                 for (k, v) in &d.values {
                     println!("    {k} = {v:?}");
                 }
@@ -59,7 +71,10 @@ fn main() {
                 }
             }
         }
-        "frame" => println!("{}", serde_json::to_string(&call(&mut c, Request::GetFrame)).unwrap()),
+        "frame" => println!(
+            "{}",
+            serde_json::to_string(&call(&mut c, Request::GetFrame)).unwrap()
+        ),
         "diag" => {
             if let Response::Diagnostics { report } = call(&mut c, Request::GetDiagnostics) {
                 println!("{report}");
@@ -91,7 +106,9 @@ fn main() {
                 let pv = match raw {
                     serde_json::Value::Number(n) => ParamValue::Float(n.as_f64().unwrap_or(0.0) as f32),
                     serde_json::Value::Bool(b) => ParamValue::Bool(b),
-                    serde_json::Value::String(s) if s.starts_with('#') => ParamValue::Color(s.parse().unwrap_or_else(|e| die(e))),
+                    serde_json::Value::String(s) if s.starts_with('#') => {
+                        ParamValue::Color(s.parse().unwrap_or_else(|e| die(e)))
+                    }
                     serde_json::Value::String(s) => ParamValue::Choice(s),
                     other => serde_json::from_value(other).unwrap_or_else(|e| die(e)),
                 };
@@ -102,50 +119,105 @@ fn main() {
             call(&mut c, Request::SetLighting { lighting });
         }
         "brightness" => {
-            call(&mut c, Request::SetBrightness { brightness: arg(1).parse().unwrap_or_else(|e| die(e)) });
+            call(
+                &mut c,
+                Request::SetBrightness {
+                    brightness: arg(1).parse().unwrap_or_else(|e| die(e)),
+                },
+            );
         }
         "profile" => {
             call(&mut c, Request::ActivateProfile { id: arg(1) });
         }
         "setting" => {
             let value = serde_json::from_str(&arg(3)).unwrap_or_else(|e| die(e));
-            call(&mut c, Request::SetDeviceSetting { device: embersync_core::device::DeviceId(arg(1)), key: arg(2), value });
+            call(
+                &mut c,
+                Request::SetDeviceSetting {
+                    device: embersync_core::device::DeviceId(arg(1)),
+                    key: arg(2),
+                    value,
+                },
+            );
         }
         "status" => {
-            call(&mut c, Request::RefreshDeviceStatus { device: embersync_core::device::DeviceId(arg(1)) });
+            call(
+                &mut c,
+                Request::RefreshDeviceStatus {
+                    device: embersync_core::device::DeviceId(arg(1)),
+                },
+            );
         }
         "identify" => {
-            call(&mut c, Request::Identify { device: embersync_core::device::DeviceId(arg(1)) });
+            call(
+                &mut c,
+                Request::Identify {
+                    device: embersync_core::device::DeviceId(arg(1)),
+                },
+            );
         }
         "resize" => {
-            call(&mut c, Request::ResizeZone {
-                device: embersync_core::device::DeviceId(arg(1)),
-                zone: arg(2),
-                leds: arg(3).parse().unwrap_or_else(|e| die(e)),
-            });
+            call(
+                &mut c,
+                Request::ResizeZone {
+                    device: embersync_core::device::DeviceId(arg(1)),
+                    zone: arg(2),
+                    leds: arg(3).parse().unwrap_or_else(|e| die(e)),
+                },
+            );
         }
         "demo" => {
-            call(&mut c, Request::SetDemoDevices { enabled: arg(1) == "on" });
+            call(
+                &mut c,
+                Request::SetDemoDevices {
+                    enabled: arg(1) == "on",
+                },
+            );
         }
         "rescan" => {
             call(&mut c, Request::Rescan);
         }
         "plugins" => {
             for p in state(&mut c).plugins {
-                println!("{} {}  enabled={} loaded={} granted={:?} error={:?}", p.id, p.version, p.enabled, p.loaded, p.granted_permissions, p.error);
+                println!(
+                    "{} {}  enabled={} loaded={} granted={:?} error={:?}",
+                    p.id, p.version, p.enabled, p.loaded, p.granted_permissions, p.error
+                );
             }
         }
         "plugin-install" => {
             let bytes = std::fs::read(arg(1)).unwrap_or_else(|e| die(e));
-            let v = embersync_plugin::package::validate_plugin_package(&bytes, embersync_core::APP_VERSION).unwrap_or_else(|e| die(e));
+            let v = embersync_plugin::package::validate_plugin_package(&bytes, embersync_core::APP_VERSION)
+                .unwrap_or_else(|e| die(e));
             let src = embersync_plugin::install::InstallSource::Sideload { file_name: arg(1) };
-            embersync_plugin::install::install(&embersync_core::paths::plugins_dir(), &v, src, embersync_core::APP_VERSION).unwrap_or_else(|e| die(e));
+            embersync_plugin::install::install(
+                &embersync_core::paths::plugins_dir(),
+                &v,
+                src,
+                embersync_core::APP_VERSION,
+            )
+            .unwrap_or_else(|e| die(e));
             call(&mut c, Request::ReloadPlugins);
-            println!("installed {} {} (new plugins start disabled; updates keep their settings)", v.manifest.id, v.manifest.version);
+            println!(
+                "installed {} {} (new plugins start disabled; updates keep their settings)",
+                v.manifest.id, v.manifest.version
+            );
         }
         "plugin-enable" => {
-            call(&mut c, Request::SetPluginPermissions { id: arg(1), granted: args[2..].to_vec() });
-            call(&mut c, Request::SetPluginEnabled { id: arg(1), enabled: true });
+            call(
+                &mut c,
+                Request::SetPluginPermissions {
+                    id: arg(1),
+                    granted: args[2..].to_vec(),
+                },
+            );
+            call(
+                &mut c,
+                Request::SetPluginEnabled {
+                    id: arg(1),
+                    enabled: true,
+                },
+            );
         }
         "plugin-log" => {
             if let Response::Log { lines } = call(&mut c, Request::GetPluginLog { id: arg(1) }) {

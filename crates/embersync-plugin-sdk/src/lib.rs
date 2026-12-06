@@ -63,7 +63,11 @@ impl Rgb {
     /// Scale brightness, `f` in 0..=1.
     pub fn scale(self, f: f32) -> Self {
         let f = f.clamp(0.0, 1.0);
-        Self::new((self.r as f32 * f) as u8, (self.g as f32 * f) as u8, (self.b as f32 * f) as u8)
+        Self::new(
+            (self.r as f32 * f) as u8,
+            (self.g as f32 * f) as u8,
+            (self.b as f32 * f) as u8,
+        )
     }
     /// Linear blend towards `o`, `t` in 0..=1.
     pub fn lerp(self, o: Rgb, t: f32) -> Self {
@@ -269,13 +273,15 @@ pub mod host {
     /// Read a value from the plugin's private storage (`storage`).
     pub fn storage_get(key: &str) -> Option<String> {
         let mut buf = vec![0u8; 64 * 1024];
-        let n = unsafe { ember_storage_get(key.as_ptr(), key.len() as i32, buf.as_mut_ptr(), buf.len() as i32) };
+        let n =
+            unsafe { ember_storage_get(key.as_ptr(), key.len() as i32, buf.as_mut_ptr(), buf.len() as i32) };
         (n >= 0).then(|| String::from_utf8_lossy(&buf[..n as usize]).into_owned())
     }
 
     /// Store a value (`storage`; 64 KiB total quota). Returns the host error code on failure.
     pub fn storage_set(key: &str, value: &str) -> Result<(), i32> {
-        let r = unsafe { ember_storage_set(key.as_ptr(), key.len() as i32, value.as_ptr(), value.len() as i32) };
+        let r =
+            unsafe { ember_storage_set(key.as_ptr(), key.len() as i32, value.as_ptr(), value.len() as i32) };
         if r == 0 { Ok(()) } else { Err(r) }
     }
 }
@@ -345,7 +351,12 @@ pub mod __glue {
     }
 
     pub fn animated(h: i32) -> i32 {
-        INSTANCES.with(|i| i.borrow().get(h as usize).and_then(|e| e.as_ref()).map_or(1, |e| e.animated() as i32))
+        INSTANCES.with(|i| {
+            i.borrow()
+                .get(h as usize)
+                .and_then(|e| e.as_ref())
+                .map_or(1, |e| e.animated() as i32)
+        })
     }
 
     pub fn destroy(h: i32) {

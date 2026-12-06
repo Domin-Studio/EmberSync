@@ -39,9 +39,26 @@ impl Page {
 }
 
 const NAV: [(&str, &[(Page, &str)]); 3] = [
-    ("Lighting", &[(Page::Home, icon::HOUSE), (Page::Effects, icon::SPARKLE), (Page::Layout, icon::SQUARES_FOUR), (Page::Profiles, icon::USER_SWITCH)]),
-    ("Hardware", &[(Page::Devices, icon::DEVICES), (Page::Integrations, icon::PLUGS)]),
-    ("Extend", &[(Page::Marketplace, icon::STOREFRONT), (Page::Settings, icon::GEAR)]),
+    (
+        "Lighting",
+        &[
+            (Page::Home, icon::HOUSE),
+            (Page::Effects, icon::SPARKLE),
+            (Page::Layout, icon::SQUARES_FOUR),
+            (Page::Profiles, icon::USER_SWITCH),
+        ],
+    ),
+    (
+        "Hardware",
+        &[(Page::Devices, icon::DEVICES), (Page::Integrations, icon::PLUGS)],
+    ),
+    (
+        "Extend",
+        &[
+            (Page::Marketplace, icon::STOREFRONT),
+            (Page::Settings, icon::GEAR),
+        ],
+    ),
 ];
 
 pub struct ThemeTrial {
@@ -91,11 +108,16 @@ pub struct App {
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let ui_cfg = UiConfig::load();
-        let (themes, theme_errors) = embersync_theme::list(&embersync_core::paths::themes_dir(), embersync_core::APP_VERSION);
+        let (themes, theme_errors) =
+            embersync_theme::list(&embersync_core::paths::themes_dir(), embersync_core::APP_VERSION);
         let active = themes
             .iter()
             .find(|t| t.theme.id == ui_cfg.theme)
-            .or_else(|| themes.iter().find(|t| t.theme.id == embersync_theme::DEFAULT_THEME))
+            .or_else(|| {
+                themes
+                    .iter()
+                    .find(|t| t.theme.id == embersync_theme::DEFAULT_THEME)
+            })
             .cloned()
             .expect("built-in default theme");
         style::apply(&cc.egui_ctx, &active.theme, active.dir.as_deref());
@@ -181,7 +203,8 @@ impl App {
             if self.mem_history.len() >= 120 {
                 self.mem_history.pop_front();
             }
-            self.mem_history.push_back(state.stats.private_bytes as f32 / 1_048_576.0);
+            self.mem_history
+                .push_back(state.stats.private_bytes as f32 / 1_048_576.0);
             if state.lighting.brightness > 0 {
                 self.last_brightness = state.lighting.brightness;
             }
@@ -196,11 +219,19 @@ impl App {
     }
 
     pub fn toast(&mut self, text: impl Into<String>) {
-        self.toasts.push(Toast { text: text.into(), error: false, at: Instant::now() });
+        self.toasts.push(Toast {
+            text: text.into(),
+            error: false,
+            at: Instant::now(),
+        });
     }
 
     pub fn toast_err(&mut self, text: impl Into<String>) {
-        self.toasts.push(Toast { text: text.into(), error: true, at: Instant::now() });
+        self.toasts.push(Toast {
+            text: text.into(),
+            error: true,
+            at: Instant::now(),
+        });
     }
 
     pub fn tasks(&mut self) -> &Tasks {
@@ -225,18 +256,28 @@ impl App {
 
     fn style_title_bar(&mut self) {
         let c = &self.colors;
-        crate::platform::style_title_bar(c.sidebar, c.text, c.border, c.raw.mode == embersync_theme::Mode::Dark);
+        crate::platform::style_title_bar(
+            c.sidebar,
+            c.text,
+            c.border,
+            c.raw.mode == embersync_theme::Mode::Dark,
+        );
         self.title_bar_styled = true;
     }
 
     /// Apply a theme. Non-built-in themes start a 15 s trial that reverts unless confirmed.
     pub fn apply_theme(&mut self, id: &str, trial: bool) {
-        let Some(t) = self.themes.iter().find(|t| t.theme.id == id).cloned() else { return };
+        let Some(t) = self.themes.iter().find(|t| t.theme.id == id).cloned() else {
+            return;
+        };
         style::apply(&self.ctx, &t.theme, t.dir.as_deref());
         self.colors = Colors::from_theme(&t.theme);
         self.style_title_bar();
         if trial && t.dir.is_some() {
-            self.theme_trial = Some(ThemeTrial { previous: self.ui_cfg.theme.clone(), until: Instant::now() + Duration::from_secs(15) });
+            self.theme_trial = Some(ThemeTrial {
+                previous: self.ui_cfg.theme.clone(),
+                until: Instant::now() + Duration::from_secs(15),
+            });
         } else {
             self.theme_trial = None;
         }
@@ -268,16 +309,24 @@ impl App {
         }
         let now = Instant::now();
         if self.client.is_none() {
-            if self.last_connect.is_none_or(|t| now.duration_since(t) > Duration::from_secs(3)) {
+            if self
+                .last_connect
+                .is_none_or(|t| now.duration_since(t) > Duration::from_secs(3))
+            {
                 self.connect();
             }
             return;
         }
-        if self.last_state.is_none_or(|t| now.duration_since(t) > Duration::from_secs(1)) {
+        if self
+            .last_state
+            .is_none_or(|t| now.duration_since(t) > Duration::from_secs(1))
+        {
             self.refresh_state();
         }
         if matches!(self.page, Page::Home | Page::Layout)
-            && self.last_frame.is_none_or(|t| now.duration_since(t) > Duration::from_millis(60))
+            && self
+                .last_frame
+                .is_none_or(|t| now.duration_since(t) > Duration::from_millis(60))
         {
             self.last_frame = Some(now);
             if let Some(Response::Frame { frame }) = self.call(Request::GetFrame) {
@@ -317,7 +366,11 @@ impl App {
             ui.add_space(12.0);
             ui.horizontal(|ui| {
                 ui.add_space(24.0);
-                ui.label(RichText::new(format!("Version {}", embersync_core::APP_VERSION)).size(11.0).color(col.muted.gamma_multiply(0.7)));
+                ui.label(
+                    RichText::new(format!("Version {}", embersync_core::APP_VERSION))
+                        .size(11.0)
+                        .color(col.muted.gamma_multiply(0.7)),
+                );
             });
             ui.add_space(4.0);
             ui.horizontal(|ui| {
@@ -358,26 +411,46 @@ impl App {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // Power: lights on/off (restores the previous brightness).
                 let mut on = st.lighting.brightness > 0;
-                if kit::toggle(ui, &col, &mut on).on_hover_text("Lights on / off").changed() {
+                if kit::toggle(ui, &col, &mut on)
+                    .on_hover_text("Lights on / off")
+                    .changed()
+                {
                     let b = if on { self.last_brightness.max(10) } else { 0 };
                     self.send(Request::SetBrightness { brightness: b });
                 }
-                ui.label(RichText::new(icon::POWER).size(18.0).color(if on { col.accent } else { col.muted }));
+                ui.label(RichText::new(icon::POWER).size(18.0).color(if on {
+                    col.accent
+                } else {
+                    col.muted
+                }));
                 ui.add_space(18.0);
                 let mut b = st.lighting.brightness;
                 ui.spacing_mut().slider_width = 130.0;
-                if ui.add(egui::Slider::new(&mut b, 0..=100).show_value(false)).on_hover_text(format!("Brightness {b}%")).changed() {
+                if ui
+                    .add(egui::Slider::new(&mut b, 0..=100).show_value(false))
+                    .on_hover_text(format!("Brightness {b}%"))
+                    .changed()
+                {
                     self.send(Request::SetBrightness { brightness: b });
                 }
                 ui.label(RichText::new(icon::SUN).size(18.0).color(col.muted));
                 ui.add_space(18.0);
-                let name = st.profiles.iter().find(|p| p.id == st.active_profile).map(|p| p.name.clone()).unwrap_or_default();
+                let name = st
+                    .profiles
+                    .iter()
+                    .find(|p| p.id == st.active_profile)
+                    .map(|p| p.name.clone())
+                    .unwrap_or_default();
                 egui::ComboBox::from_id_salt("top-profile")
-                    .selected_text(RichText::new(format!("{}   {name}", icon::USER_SWITCH)).font(kit::semibold(13.5)))
+                    .selected_text(
+                        RichText::new(format!("{}   {name}", icon::USER_SWITCH)).font(kit::semibold(13.5)),
+                    )
                     .width(180.0)
                     .show_ui(ui, |ui| {
                         for p in &st.profiles {
-                            if ui.selectable_label(p.id == st.active_profile, &p.name).clicked() && p.id != st.active_profile {
+                            if ui.selectable_label(p.id == st.active_profile, &p.name).clicked()
+                                && p.id != st.active_profile
+                            {
                                 self.send(Request::ActivateProfile { id: p.id.clone() });
                             }
                         }
@@ -405,7 +478,8 @@ impl App {
 
     fn toasts_ui(&mut self, ctx: &egui::Context) {
         let now = Instant::now();
-        self.toasts.retain(|t| now.duration_since(t.at) < Duration::from_secs(if t.error { 8 } else { 4 }));
+        self.toasts
+            .retain(|t| now.duration_since(t.at) < Duration::from_secs(if t.error { 8 } else { 4 }));
         if self.toasts.is_empty() {
             return;
         }
@@ -419,12 +493,26 @@ impl App {
                         .fill(col.surface_alt)
                         .stroke(Stroke::new(1.0, col.border))
                         .corner_radius(CornerRadius::same(col.radius.saturating_add(4)))
-                        .inner_margin(egui::Margin { left: 14, right: 16, top: 12, bottom: 12 })
-                        .shadow(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(90) })
+                        .inner_margin(egui::Margin {
+                            left: 14,
+                            right: 16,
+                            top: 12,
+                            bottom: 12,
+                        })
+                        .shadow(egui::Shadow {
+                            offset: [0, 6],
+                            blur: 18,
+                            spread: 0,
+                            color: Color32::from_black_alpha(90),
+                        })
                         .show(ui, |ui| {
                             ui.set_max_width(380.0);
                             ui.horizontal(|ui| {
-                                let ic = if t.error { icon::WARNING_CIRCLE } else { icon::CHECK_CIRCLE };
+                                let ic = if t.error {
+                                    icon::WARNING_CIRCLE
+                                } else {
+                                    icon::CHECK_CIRCLE
+                                };
                                 ui.label(RichText::new(ic).size(18.0).color(accent));
                                 ui.label(RichText::new(&t.text).color(col.text));
                             });
@@ -456,7 +544,13 @@ impl App {
             .frame(kit::card_frame(&col, false).inner_margin(22.0))
             .show(ctx, |ui| {
                 ui.label(h("Keep this theme?", 18.0, col.text));
-                ui.label(RichText::new(format!("Reverting to your previous theme in {} s.", left.as_secs() + 1)).color(col.muted));
+                ui.label(
+                    RichText::new(format!(
+                        "Reverting to your previous theme in {} s.",
+                        left.as_secs() + 1
+                    ))
+                    .color(col.muted),
+                );
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     keep = kit::primary(ui, &col, "Keep theme").clicked();
@@ -475,24 +569,43 @@ impl App {
 
 fn nav_item(ui: &mut egui::Ui, col: &Colors, ic: &str, label: &str, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
-    let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered() || selected, 0.12);
+    let hover = ui
+        .ctx()
+        .animate_bool_with_time(resp.id, resp.hovered() || selected, 0.12);
     let p = ui.painter();
     let inner = rect.shrink2(vec2(12.0, 2.0));
     if hover > 0.0 {
         let fill = if selected { col.surface_alt } else { col.surface };
-        p.rect_filled(inner, CornerRadius::same(col.radius.saturating_add(2)), fill.gamma_multiply(hover.max(0.5)));
+        p.rect_filled(
+            inner,
+            CornerRadius::same(col.radius.saturating_add(2)),
+            fill.gamma_multiply(hover.max(0.5)),
+        );
     }
     if selected {
-        let bar = egui::Rect::from_min_size(egui::pos2(inner.left() + 2.0, inner.top() + 9.0), vec2(3.0, inner.height() - 18.0));
+        let bar = egui::Rect::from_min_size(
+            egui::pos2(inner.left() + 2.0, inner.top() + 9.0),
+            vec2(3.0, inner.height() - 18.0),
+        );
         kit::gradient_rect(p, bar, &[col.accent, col.accent3]);
     }
     let fg = if selected { col.text } else { col.muted };
-    p.text(inner.left_center() + vec2(16.0, 0.0), egui::Align2::LEFT_CENTER, ic, egui::FontId::proportional(19.0), if selected { col.accent } else { fg });
+    p.text(
+        inner.left_center() + vec2(16.0, 0.0),
+        egui::Align2::LEFT_CENTER,
+        ic,
+        egui::FontId::proportional(19.0),
+        if selected { col.accent } else { fg },
+    );
     p.text(
         inner.left_center() + vec2(46.0, 0.0),
         egui::Align2::LEFT_CENTER,
         label,
-        if selected { kit::semibold(14.5) } else { egui::FontId::proportional(14.5) },
+        if selected {
+            kit::semibold(14.5)
+        } else {
+            egui::FontId::proportional(14.5)
+        },
         fg,
     );
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -509,10 +622,19 @@ impl eframe::App for App {
         egui::Panel::left("nav")
             .resizable(false)
             .exact_size(220.0)
-            .frame(egui::Frame::new().fill(col.sidebar).stroke(Stroke::new(1.0, col.border)))
+            .frame(
+                egui::Frame::new()
+                    .fill(col.sidebar)
+                    .stroke(Stroke::new(1.0, col.border)),
+            )
             .show(ui, |ui| self.sidebar(ui));
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(col.bg).inner_margin(egui::Margin { left: 32, right: 32, top: 20, bottom: 20 }))
+            .frame(egui::Frame::new().fill(col.bg).inner_margin(egui::Margin {
+                left: 32,
+                right: 32,
+                top: 20,
+                bottom: 20,
+            }))
             .show(ui, |ui| {
                 if let Some([a, b]) = col.bg_gradient {
                     crate::widgets::paint_vertical_gradient(ui, ui.max_rect().expand(32.0), a, b);

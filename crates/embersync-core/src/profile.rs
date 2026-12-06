@@ -1,9 +1,9 @@
 //! Profiles: named bundles of lighting and per-device settings (DPI, polling rate, sidetone…).
 
+use crate::Rgb;
 use crate::device::DeviceId;
 use crate::effect::{EffectSpec, LightingState, ParamValue};
 use crate::settings::SettingValue;
-use crate::Rgb;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -36,7 +36,13 @@ impl Profile {
     pub fn sanitize_id(raw: &str) -> String {
         let s: String = raw
             .chars()
-            .map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' })
+            .map(|c| {
+                if c.is_ascii_alphanumeric() {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
             .take(40)
             .collect();
         let s = s.trim_matches('-').to_string();
@@ -51,7 +57,11 @@ impl Profile {
             Profile::new(
                 "work",
                 "Work",
-                LightingState { base: solid(Rgb::new(255, 244, 229)), overrides: vec![], brightness: 40 },
+                LightingState {
+                    base: solid(Rgb::new(255, 244, 229)),
+                    overrides: vec![],
+                    brightness: 40,
+                },
             ),
             Profile::new(
                 "movies",
@@ -67,17 +77,29 @@ impl Profile {
             Profile::new(
                 "music",
                 "Music",
-                LightingState { base: EffectSpec::new("builtin:audio_spectrum"), overrides: vec![], brightness: 100 },
+                LightingState {
+                    base: EffectSpec::new("builtin:audio_spectrum"),
+                    overrides: vec![],
+                    brightness: 100,
+                },
             ),
             Profile::new(
                 "minimal",
                 "Minimal",
-                LightingState { base: solid(Rgb::EMBER_CYAN), overrides: vec![], brightness: 15 },
+                LightingState {
+                    base: solid(Rgb::EMBER_CYAN),
+                    overrides: vec![],
+                    brightness: 15,
+                },
             ),
             Profile::new(
                 "off",
                 "Lights off",
-                LightingState { base: solid(Rgb::BLACK), overrides: vec![], brightness: 0 },
+                LightingState {
+                    base: solid(Rgb::BLACK),
+                    overrides: vec![],
+                    brightness: 0,
+                },
             ),
         ]
     }

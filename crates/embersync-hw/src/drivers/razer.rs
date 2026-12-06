@@ -108,7 +108,11 @@ impl<T: Transport> Razer<T> {
                 vendor: "Razer".into(),
                 kind,
                 driver: "razer".into(),
-                connection: Connection::Usb { vid, pid, interface: 0 },
+                connection: Connection::Usb {
+                    vid,
+                    pid,
+                    interface: 0,
+                },
                 support,
                 firmware: None,
                 zones: vec![],
@@ -167,10 +171,18 @@ impl<T: Transport> Razer<T> {
             )
             .readable()
             .on_device(),
-            SettingDescriptor::range(keys::BRIGHTNESS, "Hardware brightness", SettingGroup::Lighting, 0, 100, 1, "%")
-                .readable()
-                .on_device()
-                .with_help("Brightness stored in the keyboard; EmberSync's global brightness is applied on top."),
+            SettingDescriptor::range(
+                keys::BRIGHTNESS,
+                "Hardware brightness",
+                SettingGroup::Lighting,
+                0,
+                100,
+                1,
+                "%",
+            )
+            .readable()
+            .on_device()
+            .with_help("Brightness stored in the keyboard; EmberSync's global brightness is applied on top."),
         ];
         if !polling_supported {
             d.info.settings.retain(|s| s.key != keys::POLLING_RATE);
@@ -219,7 +231,8 @@ impl<T: Transport> Driver for Razer<T> {
             }
             (keys::BRIGHTNESS, SettingValue::Int(pct)) => {
                 let v = (*pct as u32 * 255 / 100) as u8;
-                self.transact(0x0F, 0x04, 0x03, &[VARSTORE, self.led_id, v]).map(|_| ())
+                self.transact(0x0F, 0x04, 0x03, &[VARSTORE, self.led_id, v])
+                    .map(|_| ())
             }
             _ => Err(HwError::Unsupported),
         }
@@ -238,7 +251,10 @@ impl<T: Transport> Driver for Razer<T> {
             }
         }
         if let Ok(r) = self.transact(0x0F, 0x84, 0x03, &[VARSTORE, self.led_id, 0]) {
-            out.push((keys::BRIGHTNESS.to_string(), SettingValue::Int((r[10] as i64 * 100 + 127) / 255)));
+            out.push((
+                keys::BRIGHTNESS.to_string(),
+                SettingValue::Int((r[10] as i64 * 100 + 127) / 255),
+            ));
         }
         Ok(out)
     }
@@ -259,13 +275,31 @@ mod tests {
         m.push_feature(&ok_resp(0x00, 0x81, &[1, 4]));
         m.push_feature(&ok_resp(0x00, 0x82, b"PM1234567890"));
         m.push_feature(&ok_resp(0x00, 0x85, &[0x01]));
-        Razer::open(m.clone(), "k".into(), 0x1532, 0x023F, "Cynosa Lite", DeviceKind::Keyboard,
-            SupportLevel::Experimental, 0x3F, 0x05, 1, 1).unwrap()
+        Razer::open(
+            m.clone(),
+            "k".into(),
+            0x1532,
+            0x023F,
+            "Cynosa Lite",
+            DeviceKind::Keyboard,
+            SupportLevel::Experimental,
+            0x3F,
+            0x05,
+            1,
+            1,
+        )
+        .unwrap()
     }
 
     #[test]
     fn report_layout_and_crc() {
-        let r = build_report(0x3F, 0x0F, 0x02, 0x09, &[0x01, 0x05, 0x01, 0, 0, 0x01, 0xFF, 0, 0]);
+        let r = build_report(
+            0x3F,
+            0x0F,
+            0x02,
+            0x09,
+            &[0x01, 0x05, 0x01, 0, 0, 0x01, 0xFF, 0, 0],
+        );
         assert_eq!(r.len(), 91);
         assert_eq!(r[0], 0); // report id
         let p = &r[1..];
@@ -308,10 +342,14 @@ mod tests {
         let m = MockTransport::new();
         let mut d = open(&m);
         m.clear();
-        assert!(d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(250)).is_err());
+        assert!(
+            d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(250))
+                .is_err()
+        );
         assert!(m.sent().is_empty());
         m.push_feature(&ok_resp(0x00, 0x05, &[0x02]));
-        d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(500)).unwrap();
+        d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(500))
+            .unwrap();
         let Sent::Feature(f) = &m.sent()[0] else { panic!() };
         assert_eq!(f[1 + 8], 0x02);
     }
@@ -323,6 +361,9 @@ mod tests {
         let mut r = ok_resp(0x00, 0x05, &[]);
         r[1] = 0x05;
         m.push_feature(&r);
-        assert_eq!(d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(1000)), Err(HwError::Unsupported));
+        assert_eq!(
+            d.apply_setting(keys::POLLING_RATE, &SettingValue::Int(1000)),
+            Err(HwError::Unsupported)
+        );
     }
 }

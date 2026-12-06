@@ -25,7 +25,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const OFFICIAL_PLUGINS: &str =
     "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Marketplace/main/plugins/catalogue.json";
-pub const OFFICIAL_THEMES: &str = "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Marketplace/main/themes/catalogue.json";
+pub const OFFICIAL_THEMES: &str =
+    "https://raw.githubusercontent.com/Domin-Studio/EmberSync-Marketplace/main/themes/catalogue.json";
 pub const REPORT_PLUGIN_URL: &str = "https://github.com/Domin-Studio/EmberSync-Marketplace/issues/new";
 pub const REPORT_THEME_URL: &str = "https://github.com/Domin-Studio/EmberSync-Marketplace/issues/new";
 
@@ -67,7 +68,9 @@ pub enum MarketError {
 
 /// Validate that a URL is https to an allowed GitHub host. Returns the host.
 pub fn check_url(url: &str) -> Result<&str, MarketError> {
-    let rest = url.strip_prefix("https://").ok_or_else(|| MarketError::Blocked(url.into()))?;
+    let rest = url
+        .strip_prefix("https://")
+        .ok_or_else(|| MarketError::Blocked(url.into()))?;
     let host = rest.split(['/', '?', '#']).next().unwrap_or("");
     if host.contains('@') || host.contains(':') || !ALLOWED_HOSTS.contains(&host) {
         return Err(MarketError::Blocked(url.into()));
@@ -81,7 +84,14 @@ pub fn check_url(url: &str) -> Result<&str, MarketError> {
 /// `owner/repo` with GitHub's allowed characters only.
 pub fn valid_repo(repo: &str) -> bool {
     let mut parts = repo.split('/');
-    let ok = |s: &str| !s.is_empty() && s.len() <= 100 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && s != "." && s != "..";
+    let ok = |s: &str| {
+        !s.is_empty()
+            && s.len() <= 100
+            && s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+            && s != "."
+            && s != ".."
+    };
     matches!((parts.next(), parts.next(), parts.next()), (Some(o), Some(r), None) if ok(o) && ok(r))
 }
 
@@ -90,7 +100,10 @@ pub fn sha256_hex(b: &[u8]) -> String {
 }
 
 fn now_secs() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -118,16 +131,26 @@ pub struct Market {
 
 impl Market {
     pub fn new(http: Box<dyn Http>, cache_dir: PathBuf) -> Self {
-        Self { http, cache_dir, rate_limited_until: std::sync::Mutex::new(None) }
+        Self {
+            http,
+            cache_dir,
+            rate_limited_until: std::sync::Mutex::new(None),
+        }
     }
 
     pub fn with_default_http() -> Self {
-        Self::new(Box::new(UreqHttp::new()), embersync_core::paths::cache_dir().join("market"))
+        Self::new(
+            Box::new(UreqHttp::new()),
+            embersync_core::paths::cache_dir().join("market"),
+        )
     }
 
     fn cache_paths(&self, url: &str) -> (PathBuf, PathBuf) {
         let key = &sha256_hex(url.as_bytes())[..24];
-        (self.cache_dir.join(format!("{key}.json")), self.cache_dir.join(format!("{key}.body")))
+        (
+            self.cache_dir.join(format!("{key}.json")),
+            self.cache_dir.join(format!("{key}.body")),
+        )
     }
 
     fn read_cache(&self, url: &str) -> Option<(CacheEntry, Vec<u8>)> {
@@ -140,7 +163,12 @@ impl Market {
     fn write_cache(&self, url: &str, etag: Option<String>, body: &[u8]) {
         let (meta, bpath) = self.cache_paths(url);
         let _ = std::fs::create_dir_all(&self.cache_dir);
-        let e = CacheEntry { url: url.into(), etag, fetched_at: now_secs(), body_file: bpath.display().to_string() };
+        let e = CacheEntry {
+            url: url.into(),
+            etag,
+            fetched_at: now_secs(),
+            body_file: bpath.display().to_string(),
+        };
         if std::fs::write(&bpath, body).is_ok() {
             let _ = std::fs::write(meta, serde_json::to_vec(&e).unwrap_or_default());
         }
@@ -148,16 +176,20 @@ impl Market {
 
     /// GET with allow-list, manual redirects, retries/backoff and rate-limit awareness.
     fn get_raw(&self, url: &str, etag: Option<&str>, limit: usize) -> Result<HttpResponse, MarketError> {
-        if let Some(until) = *self.rate_limited_until.lock().unwrap() {
-            if now_secs() < until && url.contains("api.github.com") {
-                return Err(MarketError::RateLimited(format!("{} s", until - now_secs())));
-            }
+        if let Some(until) = *self.rate_limited_until.lock().unwrap()
+            && now_secs() < until
+            && url.contains("api.github.com")
+        {
+            return Err(MarketError::RateLimited(format!("{} s", until - now_secs())));
         }
         let mut current = url.to_string();
         for _hop in 0..5 {
             check_url(&current)?;
             let mut headers = vec![
-                ("Accept", "application/vnd.github+json, application/json, */*".to_string()),
+                (
+                    "Accept",
+                    "application/vnd.github+json, application/json, */*".to_string(),
+                ),
                 ("X-GitHub-Api-Version", "2022-11-28".to_string()),
                 ("User-Agent", format!("EmberSync/{}", embersync_core::APP_VERSION)),
             ];
@@ -174,8 +206,10 @@ impl Market {
                 }
                 attempt += 1;
                 // Exponential backoff with jitter: ~0.5 s, 1 s, 2 s.
-                let jitter = (now_secs() % 7) as u64 * 30;
-                std::thread::sleep(self.http.backoff_base() * (1 << (attempt - 1)) + Duration::from_millis(jitter));
+                let jitter = (now_secs() % 7) * 30;
+                std::thread::sleep(
+                    self.http.backoff_base() * (1 << (attempt - 1)) + Duration::from_millis(jitter),
+                );
             };
             match resp.status {
                 301 | 302 | 303 | 307 | 308 => {
@@ -184,9 +218,15 @@ impl Market {
                     continue;
                 }
                 403 | 429 if resp.header("x-ratelimit-remaining") == Some("0") || resp.status == 429 => {
-                    let reset = resp.header("x-ratelimit-reset").and_then(|v| v.parse::<u64>().ok()).unwrap_or(now_secs() + 60);
+                    let reset = resp
+                        .header("x-ratelimit-reset")
+                        .and_then(|v| v.parse::<u64>().ok())
+                        .unwrap_or(now_secs() + 60);
                     *self.rate_limited_until.lock().unwrap() = Some(reset);
-                    return Err(MarketError::RateLimited(format!("{} s", reset.saturating_sub(now_secs()))));
+                    return Err(MarketError::RateLimited(format!(
+                        "{} s",
+                        reset.saturating_sub(now_secs())
+                    )));
                 }
                 404 => return Err(MarketError::NotFound(current)),
                 _ => return Ok(resp),
@@ -196,19 +236,38 @@ impl Market {
     }
 
     /// Cached GET for JSON-ish resources (catalogues, release metadata, images).
-    pub fn get_cached(&self, url: &str, force: bool, limit: usize) -> Result<(Vec<u8>, FetchInfo), MarketError> {
+    pub fn get_cached(
+        &self,
+        url: &str,
+        force: bool,
+        limit: usize,
+    ) -> Result<(Vec<u8>, FetchInfo), MarketError> {
         let cached = self.read_cache(url);
-        if let Some((e, body)) = &cached {
-            if !force && now_secs().saturating_sub(e.fetched_at) < CATALOGUE_TTL.as_secs() {
-                return Ok((body.clone(), FetchInfo { from_cache: true, ..Default::default() }));
-            }
+        if let Some((e, body)) = &cached
+            && !force
+            && now_secs().saturating_sub(e.fetched_at) < CATALOGUE_TTL.as_secs()
+        {
+            return Ok((
+                body.clone(),
+                FetchInfo {
+                    from_cache: true,
+                    ..Default::default()
+                },
+            ));
         }
         let etag = cached.as_ref().and_then(|(e, _)| e.etag.clone());
         match self.get_raw(url, etag.as_deref(), limit) {
             Ok(r) if r.status == 304 => {
                 let (_, body) = cached.ok_or(MarketError::Status(304))?;
                 self.write_cache(url, etag, &body);
-                Ok((body, FetchInfo { from_cache: true, revalidated: true, warning: None }))
+                Ok((
+                    body,
+                    FetchInfo {
+                        from_cache: true,
+                        revalidated: true,
+                        warning: None,
+                    },
+                ))
             }
             Ok(r) if r.status == 200 => {
                 if r.body.len() > limit {
@@ -219,7 +278,14 @@ impl Market {
             }
             Ok(r) => Err(MarketError::Status(r.status)),
             Err(e @ (MarketError::RateLimited(_) | MarketError::Network(_))) => match cached {
-                Some((_, body)) => Ok((body, FetchInfo { from_cache: true, revalidated: false, warning: Some(e.to_string()) })),
+                Some((_, body)) => Ok((
+                    body,
+                    FetchInfo {
+                        from_cache: true,
+                        revalidated: false,
+                        warning: Some(e.to_string()),
+                    },
+                )),
                 None => Err(e),
             },
             Err(e) => Err(e),
@@ -253,11 +319,20 @@ impl Market {
     /// Download the package a catalogue entry points at.
     pub fn download_entry(&self, entry: &Entry) -> Result<Vec<u8>, MarketError> {
         let rel = &entry.release;
-        self.download_verified(&rel.download_url(&entry.repository), &rel.sha256, (rel.size as usize).clamp(1, MAX_PACKAGE))
+        self.download_verified(
+            &rel.download_url(&entry.repository),
+            &rel.sha256,
+            (rel.size as usize).clamp(1, MAX_PACKAGE),
+        )
     }
 
     /// Latest upstream GitHub release (may be newer than what the catalogue has reviewed).
-    pub fn latest_upstream(&self, repo: &str, asset_suffix: &str, force: bool) -> Result<Option<UpstreamRelease>, MarketError> {
+    pub fn latest_upstream(
+        &self,
+        repo: &str,
+        asset_suffix: &str,
+        force: bool,
+    ) -> Result<Option<UpstreamRelease>, MarketError> {
         if !valid_repo(repo) {
             return Err(MarketError::Invalid(format!("bad repository '{repo}'")));
         }
@@ -275,14 +350,31 @@ impl Market {
     }
 
     pub fn report_url(kind: CatalogueKind, id: &str, version: &str) -> String {
-        let base = if kind == CatalogueKind::Themes { REPORT_THEME_URL } else { REPORT_PLUGIN_URL };
+        let base = if kind == CatalogueKind::Themes {
+            REPORT_THEME_URL
+        } else {
+            REPORT_PLUGIN_URL
+        };
         let enc = |s: &str| -> String {
             s.bytes()
-                .map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") })
+                .map(|b| {
+                    if b.is_ascii_alphanumeric() || b"-_.".contains(&b) {
+                        (b as char).to_string()
+                    } else {
+                        format!("%{b:02X}")
+                    }
+                })
                 .collect()
         };
-        let label = if kind == CatalogueKind::Themes { "theme" } else { "plugin" };
-        format!("{base}?labels=report,{label}&title={}", enc(&format!("Report: {id} {version}")))
+        let label = if kind == CatalogueKind::Themes {
+            "theme"
+        } else {
+            "plugin"
+        };
+        format!(
+            "{base}?labels=report,{label}&title={}",
+            enc(&format!("Report: {id} {version}"))
+        )
     }
 }
 

@@ -45,8 +45,18 @@ pub fn kind_icon(k: DeviceKind) -> &'static str {
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let col = app.colors.clone();
     let Some(st) = app.state.clone() else { return };
-    widgets::page_title(ui, &col, "Devices", "Everything EmberSync can see, with the settings each device really supports.");
-    if app.devices.selected.as_ref().is_none_or(|s| !st.devices.iter().any(|d| &d.info.id == s)) {
+    widgets::page_title(
+        ui,
+        &col,
+        "Devices",
+        "Everything EmberSync can see, with the settings each device really supports.",
+    );
+    if app
+        .devices
+        .selected
+        .as_ref()
+        .is_none_or(|s| !st.devices.iter().any(|d| &d.info.id == s))
+    {
         app.devices.selected = st.devices.first().map(|d| d.info.id.clone());
     }
     ui.horizontal_top(|ui| {
@@ -175,14 +185,28 @@ fn overview(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEnt
                 ui.label(RichText::new("Control lighting").color(col.text));
                 ui.add_space(12.0);
                 if changed {
-                    app.send(Request::SetDeviceEnabled { device: d.info.id.clone(), enabled });
+                    app.send(Request::SetDeviceEnabled {
+                        device: d.info.id.clone(),
+                        enabled,
+                    });
                 }
-                if ui.button(format!("{}  Identify", icon::EYE)).on_hover_text("Flash this device white for a moment").clicked() {
-                    app.send(Request::Identify { device: d.info.id.clone() });
+                if ui
+                    .button(format!("{}  Identify", icon::EYE))
+                    .on_hover_text("Flash this device white for a moment")
+                    .clicked()
+                {
+                    app.send(Request::Identify {
+                        device: d.info.id.clone(),
+                    });
                 }
             }
-            if ui.button(format!("{}  Refresh status", icon::ARROW_CLOCKWISE)).clicked() {
-                app.send(Request::RefreshDeviceStatus { device: d.info.id.clone() });
+            if ui
+                .button(format!("{}  Refresh status", icon::ARROW_CLOCKWISE))
+                .clicked()
+            {
+                app.send(Request::RefreshDeviceStatus {
+                    device: d.info.id.clone(),
+                });
             }
         });
         ui.horizontal(|ui| {
@@ -191,11 +215,19 @@ fn overview(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEnt
             let r = ui.text_edit_singleline(name);
             if r.lost_focus() {
                 let n = name.clone();
-                app.send(Request::RenameDevice { device: d.info.id.clone(), name: n });
+                app.send(Request::RenameDevice {
+                    device: d.info.id.clone(),
+                    name: n,
+                });
             }
         });
         // Status values (battery etc.) inline.
-        for s in d.info.settings.iter().filter(|s| matches!(s.kind, embersync_core::settings::SettingKind::Status)) {
+        for s in d
+            .info
+            .settings
+            .iter()
+            .filter(|s| matches!(s.kind, embersync_core::settings::SettingKind::Status))
+        {
             let mut scratch = None;
             widgets::setting_editor(ui, &col, s, d.values.get(&s.key), &mut scratch);
         }
@@ -236,7 +268,11 @@ fn settings_group(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::Dev
             .color(col.muted),
     );
     for (key, value) in to_apply {
-        if app.send(Request::SetDeviceSetting { device: d.info.id.clone(), key: key.clone(), value }) {
+        if app.send(Request::SetDeviceSetting {
+            device: d.info.id.clone(),
+            key: key.clone(),
+            value,
+        }) {
             app.toast(format!("{} updated", key.replace('_', " ")));
         }
     }
@@ -257,9 +293,17 @@ fn lighting(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEnt
                     let r = ui.add(egui::DragValue::new(v).range(min..=max).suffix(" LEDs"));
                     if (r.lost_focus() || r.drag_stopped()) && *v != z.led_count {
                         let leds = *v;
-                        app.send(Request::ResizeZone { device: d.info.id.clone(), zone: z.id.clone(), leds });
+                        app.send(Request::ResizeZone {
+                            device: d.info.id.clone(),
+                            zone: z.id.clone(),
+                            leds,
+                        });
                     }
-                    ui.label(RichText::new("set to the number of LEDs connected").size(11.0).color(col.muted));
+                    ui.label(
+                        RichText::new("set to the number of LEDs connected")
+                            .size(11.0)
+                            .color(col.muted),
+                    );
                 }
             });
         }
@@ -272,58 +316,102 @@ fn lighting(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEnt
     }
     widgets::card(ui, &col, |ui| {
         widgets::section(ui, &col, "Effect for this device");
-        let current = st.lighting.overrides.iter().find(|o| matches!(&o.target, Target::Device { device } if *device == d.info.id));
+        let current = st
+            .lighting
+            .overrides
+            .iter()
+            .find(|o| matches!(&o.target, Target::Device { device } if *device == d.info.id));
         let label = current
             .and_then(|o| app.effects.iter().find(|e| e.id == o.spec.effect))
             .map(|e| e.name.clone())
             .unwrap_or_else(|| "Follow the global effect (synchronised)".into());
         let mut choice: Option<Option<String>> = None;
-        egui::ComboBox::from_id_salt("dev-effect").selected_text(label).width(320.0).show_ui(ui, |ui| {
-            if ui.selectable_label(current.is_none(), "Follow the global effect (synchronised)").clicked() {
-                choice = Some(None);
-            }
-            for e in &app.effects {
-                if ui.selectable_label(current.is_some_and(|o| o.spec.effect == e.id), &e.name).clicked() {
-                    choice = Some(Some(e.id.clone()));
+        egui::ComboBox::from_id_salt("dev-effect")
+            .selected_text(label)
+            .width(320.0)
+            .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(current.is_none(), "Follow the global effect (synchronised)")
+                    .clicked()
+                {
+                    choice = Some(None);
                 }
-            }
-        });
+                for e in &app.effects {
+                    if ui
+                        .selectable_label(current.is_some_and(|o| o.spec.effect == e.id), &e.name)
+                        .clicked()
+                    {
+                        choice = Some(Some(e.id.clone()));
+                    }
+                }
+            });
         if let Some(ch) = choice {
             let mut lighting = st.lighting.clone();
-            lighting.overrides.retain(|o| !matches!(&o.target, Target::Device { device } if *device == d.info.id));
+            lighting
+                .overrides
+                .retain(|o| !matches!(&o.target, Target::Device { device } if *device == d.info.id));
             if let Some(effect) = ch {
-                lighting.overrides.push(Assignment { target: Target::Device { device: d.info.id.clone() }, spec: EffectSpec::new(&effect) });
+                lighting.overrides.push(Assignment {
+                    target: Target::Device {
+                        device: d.info.id.clone(),
+                    },
+                    spec: EffectSpec::new(&effect),
+                });
             }
             app.send(Request::SetLighting { lighting });
         }
-        ui.label(RichText::new("Fine-tune per-device effect parameters on the Effects page.").size(11.5).color(col.muted));
+        ui.label(
+            RichText::new("Fine-tune per-device effect parameters on the Effects page.")
+                .size(11.5)
+                .color(col.muted),
+        );
     });
 }
 
 fn info(app: &mut App, ui: &mut egui::Ui, d: &embersync_core::ipc::DeviceEntry) {
     let col = app.colors.clone();
     widgets::card(ui, &col, |ui| {
-        egui::Grid::new("devinfo").num_columns(2).spacing([24.0, 6.0]).show(ui, |ui| {
-            let row = |ui: &mut egui::Ui, k: &str, v: String| {
-                ui.label(RichText::new(k).color(col.muted));
-                ui.label(RichText::new(v).color(col.text));
-                ui.end_row();
-            };
-            row(ui, "Vendor", d.info.vendor.clone());
-            row(ui, "Model", d.info.name.clone());
-            row(ui, "Type", d.info.kind.label().into());
-            row(ui, "Driver", d.info.driver.clone());
-            row(ui, "Support", d.info.support.label().into());
-            row(ui, "Firmware", d.info.firmware.clone().unwrap_or_else(|| "Not reported by the device".into()));
-            row(ui, "Connection", match &d.info.connection {
-                embersync_core::device::Connection::Usb { vid, pid, interface } => format!("USB {vid:04X}:{pid:04X}, interface {interface}"),
-                embersync_core::device::Connection::Network { address } => format!("Network {address}"),
-                embersync_core::device::Connection::Mock => "Simulated".into(),
-                embersync_core::device::Connection::Plugin { plugin_id } => format!("Plugin {plugin_id}"),
+        egui::Grid::new("devinfo")
+            .num_columns(2)
+            .spacing([24.0, 6.0])
+            .show(ui, |ui| {
+                let row = |ui: &mut egui::Ui, k: &str, v: String| {
+                    ui.label(RichText::new(k).color(col.muted));
+                    ui.label(RichText::new(v).color(col.text));
+                    ui.end_row();
+                };
+                row(ui, "Vendor", d.info.vendor.clone());
+                row(ui, "Model", d.info.name.clone());
+                row(ui, "Type", d.info.kind.label().into());
+                row(ui, "Driver", d.info.driver.clone());
+                row(ui, "Support", d.info.support.label().into());
+                row(
+                    ui,
+                    "Firmware",
+                    d.info
+                        .firmware
+                        .clone()
+                        .unwrap_or_else(|| "Not reported by the device".into()),
+                );
+                row(
+                    ui,
+                    "Connection",
+                    match &d.info.connection {
+                        embersync_core::device::Connection::Usb { vid, pid, interface } => {
+                            format!("USB {vid:04X}:{pid:04X}, interface {interface}")
+                        }
+                        embersync_core::device::Connection::Network { address } => {
+                            format!("Network {address}")
+                        }
+                        embersync_core::device::Connection::Mock => "Simulated".into(),
+                        embersync_core::device::Connection::Plugin { plugin_id } => {
+                            format!("Plugin {plugin_id}")
+                        }
+                    },
+                );
+                row(ui, "LEDs", d.info.led_count().to_string());
+                row(ui, "Device ID", d.info.id.to_string());
             });
-            row(ui, "LEDs", d.info.led_count().to_string());
-            row(ui, "Device ID", d.info.id.to_string());
-        });
         ui.label(RichText::new("Firmware updates are not offered: vendor firmware can't be redistributed, and a bad flash can brick hardware.").size(11.5).color(col.muted));
     });
 }

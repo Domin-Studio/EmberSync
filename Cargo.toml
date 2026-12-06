@@ -35,6 +35,10 @@ unsafe_op_in_unsafe_fn = "warn"
 [workspace.lints.clippy]
 dbg_macro = "warn"
 todo = "warn"
+# Driver constructors mirror protocol parameters; splitting them hurts readability.
+too_many_arguments = "allow"
+type_complexity = "allow"
+field_reassign_with_default = "allow"
 
 [profile.release]
 lto = "thin"

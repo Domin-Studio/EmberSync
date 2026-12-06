@@ -27,7 +27,12 @@ pub struct MockDevice {
 impl MockDevice {
     pub fn new(info: DeviceInfo, probe: MockProbe) -> Self {
         let key = format!("mock:{}", info.id);
-        Self { info, key, probe, values: BTreeMap::new() }
+        Self {
+            info,
+            key,
+            probe,
+            values: BTreeMap::new(),
+        }
     }
 
     fn base(id: &str, name: &str, kind: DeviceKind, zones: Vec<Zone>) -> DeviceInfo {
@@ -41,7 +46,10 @@ impl MockDevice {
             support: SupportLevel::Simulated,
             firmware: Some("sim-1.0".into()),
             zones,
-            capabilities: Capabilities { direct_lighting: true, ..Default::default() },
+            capabilities: Capabilities {
+                direct_lighting: true,
+                ..Default::default()
+            },
             settings: vec![],
             notes: vec!["Simulated device for trying EmberSync without hardware.".into()],
         }
@@ -56,7 +64,11 @@ impl MockDevice {
             vec![Zone {
                 id: "keys".into(),
                 name: "Keys".into(),
-                shape: ZoneShape::Matrix { width: w, height: h, map: (0..w * h).map(Some).collect() },
+                shape: ZoneShape::Matrix {
+                    width: w,
+                    height: h,
+                    map: (0..w * h).map(Some).collect(),
+                },
                 led_count: w * h,
                 resizable: None,
             }],
@@ -64,7 +76,12 @@ impl MockDevice {
     }
 
     pub fn mousepad() -> DeviceInfo {
-        Self::base("mousepad", "Demo Mousepad", DeviceKind::Mousepad, vec![Zone::linear("edge", "Edge", 20)])
+        Self::base(
+            "mousepad",
+            "Demo Mousepad",
+            DeviceKind::Mousepad,
+            vec![Zone::linear("edge", "Edge", 20)],
+        )
     }
 
     pub fn strip() -> DeviceInfo {
@@ -88,7 +105,12 @@ impl MockDevice {
                 key: keys::DPI_STAGES.into(),
                 label: "DPI stages".into(),
                 group: SettingGroup::Performance,
-                kind: SettingKind::DpiStages { min: 100, max: 26000, step: 50, max_stages: 5 },
+                kind: SettingKind::DpiStages {
+                    min: 100,
+                    max: 26000,
+                    step: 50,
+                    max_stages: 5,
+                },
                 help: String::new(),
                 stored_on_device: true,
                 readable: true,

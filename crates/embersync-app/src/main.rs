@@ -23,7 +23,11 @@ fn main() -> eframe::Result {
 
     let icon = {
         let size = 64;
-        eframe::egui::IconData { rgba: embersync_core::brand::icon_rgba(size), width: size, height: size }
+        eframe::egui::IconData {
+            rgba: embersync_core::brand::icon_rgba(size),
+            width: size,
+            height: size,
+        }
     };
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -33,5 +37,9 @@ fn main() -> eframe::Result {
             .with_icon(icon),
         ..Default::default()
     };
-    eframe::run_native("EmberSync", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    eframe::run_native(
+        "EmberSync",
+        options,
+        Box::new(|cc| Ok(Box::new(app::App::new(cc)))),
+    )
 }

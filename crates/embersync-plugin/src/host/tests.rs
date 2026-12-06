@@ -18,7 +18,11 @@ fn wat_with_render(body: &str, extra_imports: &str) -> Vec<u8> {
     wat::parse_str(src).unwrap()
 }
 
-fn setup(wasm: Vec<u8>, perms: &[&str], grant: &[&str]) -> (tempfile::TempDir, WasmPluginHost, PluginSettings) {
+fn setup(
+    wasm: Vec<u8>,
+    perms: &[&str],
+    grant: &[&str],
+) -> (tempfile::TempDir, WasmPluginHost, PluginSettings) {
     let dir = tempfile::tempdir().unwrap();
     let mut m = sample();
     m.permissions = perms.iter().map(|s| s.to_string()).collect();
@@ -28,7 +32,10 @@ fn setup(wasm: Vec<u8>, perms: &[&str], grant: &[&str]) -> (tempfile::TempDir, W
     install(dir.path(), &v, InstallSource::Developer, "0.1.0").unwrap();
     let mut settings = PluginSettings::default();
     settings.enabled.insert("io.github.alice.aurora".into(), true);
-    settings.granted.insert("io.github.alice.aurora".into(), grant.iter().map(|s| s.to_string()).collect());
+    settings.granted.insert(
+        "io.github.alice.aurora".into(),
+        grant.iter().map(|s| s.to_string()).collect(),
+    );
     let mut host = WasmPluginHost::new(dir.path().to_path_buf()).with_app_version("0.1.0");
     host.reload(&settings);
     (dir, host, settings)
@@ -39,28 +46,52 @@ const FX: &str = "plugin:io.github.alice.aurora/aurora";
 fn render_once(e: &mut Box<dyn Effect>, n: usize, inputs: &InputFrame) -> Vec<Rgb> {
     let pos = vec![[0.5f32, 0.5f32]; n];
     let mut out = vec![Rgb::new(1, 1, 1); n];
-    e.render(&RenderCtx { t: 0.0, dt: 0.016, positions: &pos, inputs }, &mut out);
+    e.render(
+        &RenderCtx {
+            t: 0.0,
+            dt: 0.016,
+            positions: &pos,
+            inputs,
+        },
+        &mut out,
+    );
     out
 }
 
 #[test]
 fn good_plugin_loads_and_renders() {
-    let (_d, host, settings) = setup(crate::package::tests::good_wasm(), &["effects.register"], &["effects.register"]);
+    let (_d, host, settings) = setup(
+        crate::package::tests::good_wasm(),
+        &["effects.register"],
+        &["effects.register"],
+    );
     assert_eq!(host.descriptors().len(), 1);
     let s = host.summaries(&settings);
     assert!(s[0].loaded, "{:?}", s[0].error);
     let mut e = host.create(&EffectSpec::new(FX)).expect("create");
     let out = render_once(&mut e, 5, &InputFrame::default());
     assert_eq!(out, vec![Rgb::new(255, 0, 0); 5]);
-    assert!(host.log("io.github.alice.aurora").iter().any(|l| l.contains("loaded")));
+    assert!(
+        host.log("io.github.alice.aurora")
+            .iter()
+            .any(|l| l.contains("loaded"))
+    );
 }
 
 #[test]
 fn disabled_or_ungranted_plugins_do_not_run() {
     let (_d, mut host, mut settings) = setup(crate::package::tests::good_wasm(), &["effects.register"], &[]);
     assert!(host.descriptors().is_empty());
-    assert!(host.summaries(&settings)[0].error.as_deref().unwrap().contains("not granted"));
-    settings.granted.insert("io.github.alice.aurora".into(), vec!["effects.register".into()]);
+    assert!(
+        host.summaries(&settings)[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("not granted")
+    );
+    settings
+        .granted
+        .insert("io.github.alice.aurora".into(), vec!["effects.register".into()]);
     settings.enabled.insert("io.github.alice.aurora".into(), false);
     host.reload(&settings);
     assert!(host.create(&EffectSpec::new(FX)).is_none());
@@ -76,8 +107,15 @@ fn infinite_loop_is_stopped_by_fuel() {
     assert!(t0.elapsed() < Duration::from_secs(2), "fuel must bound the call");
     assert_eq!(out, vec![Rgb::BLACK; 10]);
     // Further frames are skipped cheaply.
-    assert_eq!(render_once(&mut e, 10, &InputFrame::default()), vec![Rgb::BLACK; 10]);
-    assert!(host.log("io.github.alice.aurora").iter().any(|l| l.contains("CPU budget")));
+    assert_eq!(
+        render_once(&mut e, 10, &InputFrame::default()),
+        vec![Rgb::BLACK; 10]
+    );
+    assert!(
+        host.log("io.github.alice.aurora")
+            .iter()
+            .any(|l| l.contains("CPU budget"))
+    );
     // Repeated crashes disable the plugin.
     for _ in 0..5 {
         if let Some(mut e) = host.create(&EffectSpec::new(FX)) {
@@ -85,22 +123,45 @@ fn infinite_loop_is_stopped_by_fuel() {
         }
     }
     assert!(host.create(&EffectSpec::new(FX)).is_none());
-    assert!(host.summaries(&settings)[0].error.as_deref().unwrap().contains("crashes"));
+    assert!(
+        host.summaries(&settings)[0]
+            .error
+            .as_deref()
+            .unwrap()
+            .contains("crashes")
+    );
     assert!(host.descriptors().is_empty());
 }
 
 #[test]
 fn trap_and_memory_bomb_are_contained() {
-    let (_d, host, _) = setup(wat_with_render("unreachable", ""), &["effects.register"], &["effects.register"]);
+    let (_d, host, _) = setup(
+        wat_with_render("unreachable", ""),
+        &["effects.register"],
+        &["effects.register"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
-    assert_eq!(render_once(&mut e, 3, &InputFrame::default()), vec![Rgb::BLACK; 3]);
+    assert_eq!(
+        render_once(&mut e, 3, &InputFrame::default()),
+        vec![Rgb::BLACK; 3]
+    );
 
     // Try to grow memory by 1 GiB.
-    let (_d, host, _) =
-        setup(wat_with_render("(drop (memory.grow (i32.const 16384)))", ""), &["effects.register"], &["effects.register"]);
+    let (_d, host, _) = setup(
+        wat_with_render("(drop (memory.grow (i32.const 16384)))", ""),
+        &["effects.register"],
+        &["effects.register"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
-    assert_eq!(render_once(&mut e, 3, &InputFrame::default()), vec![Rgb::BLACK; 3]);
-    assert!(host.log("io.github.alice.aurora").iter().any(|l| l.contains("crashed")));
+    assert_eq!(
+        render_once(&mut e, 3, &InputFrame::default()),
+        vec![Rgb::BLACK; 3]
+    );
+    assert!(
+        host.log("io.github.alice.aurora")
+            .iter()
+            .any(|l| l.contains("crashed"))
+    );
 }
 
 #[test]
@@ -115,18 +176,29 @@ fn sensor_access_requires_granted_permission() {
     inputs.sensors.cpu_load = Some(42.0);
 
     // Requested but not granted → denied.
-    let (_d, host, _) = setup(wat_with_render(body, imp), &["effects.register", "sensors.read"], &["effects.register"]);
+    let (_d, host, _) = setup(
+        wat_with_render(body, imp),
+        &["effects.register", "sensors.read"],
+        &["effects.register"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
     assert_eq!(render_once(&mut e, 1, &inputs)[0].r, 0);
 
     // Granted → allowed.
-    let (_d, host, _) =
-        setup(wat_with_render(body, imp), &["effects.register", "sensors.read"], &["effects.register", "sensors.read"]);
+    let (_d, host, _) = setup(
+        wat_with_render(body, imp),
+        &["effects.register", "sensors.read"],
+        &["effects.register", "sensors.read"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
     assert_eq!(render_once(&mut e, 1, &inputs)[0].r, 200);
 
     // Granted by the user but NOT requested in the manifest → still denied.
-    let (_d, host, _) = setup(wat_with_render(body, imp), &["effects.register"], &["effects.register", "sensors.read"]);
+    let (_d, host, _) = setup(
+        wat_with_render(body, imp),
+        &["effects.register"],
+        &["effects.register", "sensors.read"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
     assert_eq!(render_once(&mut e, 1, &inputs)[0].r, 0);
 }
@@ -137,21 +209,47 @@ fn storage_denied_without_permission() {
     let body = r#"(i32.store8 (local.get $out)
         (i32.add (i32.const 10) (call $set (i32.const 0) (i32.const 1) (i32.const 0) (i32.const 1))))"#;
     let imp = r#"(import "ember" "storage_set" (func $set (param i32 i32 i32 i32) (result i32)))"#;
-    let (_d, host, _) = setup(wat_with_render(body, imp), &["effects.register"], &["effects.register"]);
+    let (_d, host, _) = setup(
+        wat_with_render(body, imp),
+        &["effects.register"],
+        &["effects.register"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
     assert_eq!(render_once(&mut e, 1, &InputFrame::default())[0].r, 9);
-    let (d, host, _) = setup(wat_with_render(body, imp), &["effects.register", "storage"], &["effects.register", "storage"]);
+    let (d, host, _) = setup(
+        wat_with_render(body, imp),
+        &["effects.register", "storage"],
+        &["effects.register", "storage"],
+    );
     let mut e = host.create(&EffectSpec::new(FX)).unwrap();
     assert_eq!(render_once(&mut e, 1, &InputFrame::default())[0].r, 10);
     drop(e); // flushes storage
-    assert!(data_dir(d.path(), "io.github.alice.aurora").join("storage.json").exists());
+    assert!(
+        data_dir(d.path(), "io.github.alice.aurora")
+            .join("storage.json")
+            .exists()
+    );
 }
 
 #[test]
 fn params_encoding_layout() {
     let params = vec![
-        ParamDescriptor { key: "a".into(), label: "A".into(), kind: ParamKind::Float { min: 0.0, max: 2.0, step: 0.1 }, default: ParamValue::Float(1.0) },
-        ParamDescriptor { key: "c".into(), label: "C".into(), kind: ParamKind::Color, default: ParamValue::Color(Rgb::new(1, 2, 3)) },
+        ParamDescriptor {
+            key: "a".into(),
+            label: "A".into(),
+            kind: ParamKind::Float {
+                min: 0.0,
+                max: 2.0,
+                step: 0.1,
+            },
+            default: ParamValue::Float(1.0),
+        },
+        ParamDescriptor {
+            key: "c".into(),
+            label: "C".into(),
+            kind: ParamKind::Color,
+            default: ParamValue::Color(Rgb::new(1, 2, 3)),
+        },
         ParamDescriptor {
             key: "p".into(),
             label: "P".into(),

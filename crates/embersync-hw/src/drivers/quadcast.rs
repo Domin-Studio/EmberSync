@@ -110,7 +110,10 @@ mod tests {
         let Sent::Feature(b) = &s[1] else { panic!() };
         assert_eq!((b[1], b[2], b[8], b[9]), (0x04, 0xF2, 0, 1));
         // Never the save/commit registers.
-        assert!(!s.iter().any(|p| matches!(p, Sent::Feature(f) if f[1] == 0x04 && (f[2] == 0x53 || f[2] == 0x23))));
+        assert!(
+            !s.iter()
+                .any(|p| matches!(p, Sent::Feature(f) if f[1] == 0x04 && (f[2] == 0x53 || f[2] == 0x23)))
+        );
         assert!(d.keepalive().is_some());
     }
 }

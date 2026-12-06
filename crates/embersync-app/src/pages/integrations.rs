@@ -16,7 +16,12 @@ pub struct State {
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let col = app.colors.clone();
     let Some(st) = app.state.clone() else { return };
-    widgets::page_title(ui, &col, "Integrations", "Reactive inputs and network lighting. Inputs run only while an effect uses them.");
+    widgets::page_title(
+        ui,
+        &col,
+        "Integrations",
+        "Reactive inputs and network lighting. Inputs run only while an effect uses them.",
+    );
     let active = st.stats.active_inputs.join(", ");
     egui::ScrollArea::vertical().show(ui, |ui| {
         let use_effect = |app: &mut App, ui: &mut egui::Ui, title: &str, ic: &str, what: &str, effect: &str, input: &str| {

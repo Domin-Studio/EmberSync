@@ -9,7 +9,7 @@ fn base(var: &str) -> PathBuf {
     }
     std::env::var_os(var)
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir())
+        .unwrap_or_else(std::env::temp_dir)
         .join("EmberSync")
 }
 

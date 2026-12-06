@@ -75,7 +75,11 @@ pub fn validate_setting<'a>(
 
 /// Resize a zone in a `DeviceInfo`, enforcing its declared bounds.
 pub fn resize_zone_info(info: &mut DeviceInfo, zone: &str, leds: u16) -> Result<(), HwError> {
-    let z = info.zones.iter_mut().find(|z| z.id == zone).ok_or(HwError::Unsupported)?;
+    let z = info
+        .zones
+        .iter_mut()
+        .find(|z| z.id == zone)
+        .ok_or(HwError::Unsupported)?;
     let (min, max) = z.resizable.ok_or(HwError::Unsupported)?;
     if leds < min || leds > max {
         return Err(HwError::Setting(SettingError::OutOfRange {

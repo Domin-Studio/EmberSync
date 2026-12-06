@@ -15,7 +15,9 @@ use crate::manifest::{ABI_VERSION, EffectDecl, Manifest};
 use crate::permissions::{Permission, effective};
 use embersync_core::Rgb;
 use embersync_core::config::PluginSettings;
-use embersync_core::effect::{EffectDescriptor, EffectSpec, InputSource, ParamDescriptor, ParamKind, ParamValue};
+use embersync_core::effect::{
+    EffectDescriptor, EffectSpec, InputSource, ParamDescriptor, ParamKind, ParamValue,
+};
 use embersync_core::ipc::PluginSummary;
 use embersync_engine::effects::{Effect, EffectFactory, RenderCtx};
 use embersync_engine::inputs::{AudioData, BANDS, ScreenData, SensorData};
@@ -25,7 +27,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use wasmi::{Caller, Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc};
+use wasmi::{
+    Caller, Config, Engine, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder, TypedFunc,
+};
 
 pub const MEMORY_LIMIT: usize = 32 * 1024 * 1024;
 /// Fuel per render call (≈ instructions). Bounds a frame to a few milliseconds in the interpreter.
@@ -162,7 +166,10 @@ impl PluginHost for WasmPluginHost {
         for item in list_installed(&self.root, &self.app_version, settings.developer_mode) {
             match item {
                 Err((dir, err)) => entries.push(Entry {
-                    id: dir.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default(),
+                    id: dir
+                        .file_name()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default(),
                     name: "(invalid plugin)".into(),
                     version: String::new(),
                     source: dir.display().to_string(),
@@ -189,13 +196,32 @@ impl PluginHost for WasmPluginHost {
                         let reuse = self.loaded.remove(&id).filter(|l| l.wasm_hash == hash);
                         let module = match reuse {
                             Some(l) => Ok((l.module, l.faults)),
-                            None => Module::new(&self.engine, &bytes).map(|m| (m, Arc::new(AtomicU32::new(0)))),
+                            None => {
+                                Module::new(&self.engine, &bytes).map(|m| (m, Arc::new(AtomicU32::new(0))))
+                            }
                         };
                         match module {
                             Ok((module, faults)) => {
                                 let log = self.log_for(&id);
-                                push_log(&log, format!("[host] loaded {} v{} with {:?}", id, p.manifest.version, perms.iter().map(|p| p.key()).collect::<Vec<_>>()));
-                                keep.insert(id.clone(), Loaded { manifest: p.manifest.clone(), module, perms, faults, wasm_hash: hash });
+                                push_log(
+                                    &log,
+                                    format!(
+                                        "[host] loaded {} v{} with {:?}",
+                                        id,
+                                        p.manifest.version,
+                                        perms.iter().map(|p| p.key()).collect::<Vec<_>>()
+                                    ),
+                                );
+                                keep.insert(
+                                    id.clone(),
+                                    Loaded {
+                                        manifest: p.manifest.clone(),
+                                        module,
+                                        perms,
+                                        faults,
+                                        wasm_hash: hash,
+                                    },
+                                );
                             }
                             Err(e) => error = Some(format!("WebAssembly failed to load: {e}")),
                         }
@@ -206,7 +232,12 @@ impl PluginHost for WasmPluginHost {
                         version: p.manifest.version.clone(),
                         source: p.record.source.label(),
                         requested: p.manifest.permissions.clone(),
-                        effects: p.manifest.effects.iter().map(|e| format!("plugin:{id}/{}", e.id)).collect(),
+                        effects: p
+                            .manifest
+                            .effects
+                            .iter()
+                            .map(|e| format!("plugin:{id}/{}", e.id))
+                            .collect(),
                         error,
                     });
                 }
@@ -243,7 +274,10 @@ impl PluginHost for WasmPluginHost {
     }
 
     fn log(&self, id: &str) -> Vec<String> {
-        self.logs.get(id).map(|l| l.lock().unwrap().iter().cloned().collect()).unwrap_or_default()
+        self.logs
+            .get(id)
+            .map(|l| l.lock().unwrap().iter().cloned().collect())
+            .unwrap_or_default()
     }
 }
 
@@ -270,7 +304,10 @@ struct HostState {
 impl HostState {
     fn storage(&mut self) -> &mut BTreeMap<String, String> {
         if self.storage.is_none() {
-            let m = std::fs::read(&self.storage_path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let m = std::fs::read(&self.storage_path)
+                .ok()
+                .and_then(|b| serde_json::from_slice(&b).ok())
+                .unwrap_or_default();
             self.storage = Some(m);
         }
         self.storage.get_or_insert_with(BTreeMap::new)
@@ -280,7 +317,11 @@ impl HostState {
         if !self.storage_dirty {
             return;
         }
-        if !force && self.storage_last_write.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
+        if !force
+            && self
+                .storage_last_write
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+        {
             return; // throttle: a plugin writing every frame must not hammer the disk
         }
         if let Some(m) = &self.storage {
@@ -301,11 +342,15 @@ fn read_bytes(caller: &Caller<'_, HostState>, ptr: i32, len: i32, max: usize) ->
         return None;
     }
     let mem = mem_of(caller)?;
-    mem.data(caller).get(ptr..ptr.checked_add(len)?).map(|s| s.to_vec())
+    mem.data(caller)
+        .get(ptr..ptr.checked_add(len)?)
+        .map(|s| s.to_vec())
 }
 
 fn write_bytes(caller: &mut Caller<'_, HostState>, ptr: i32, data: &[u8]) -> bool {
-    let Ok(ptr) = usize::try_from(ptr) else { return false };
+    let Ok(ptr) = usize::try_from(ptr) else {
+        return false;
+    };
     let Some(mem) = mem_of(caller) else { return false };
     match mem.data_mut(caller).get_mut(ptr..ptr.saturating_add(data.len())) {
         Some(dst) if dst.len() == data.len() => {
@@ -318,40 +363,65 @@ fn write_bytes(caller: &mut Caller<'_, HostState>, ptr: i32, data: &[u8]) -> boo
 
 fn linker(engine: &Engine) -> Linker<HostState> {
     let mut l = Linker::<HostState>::new(engine);
-    let _ = l.func_wrap("ember", "log", |c: Caller<'_, HostState>, level: i32, ptr: i32, len: i32| {
-        let Some(bytes) = read_bytes(&c, ptr, len, 1024) else { return };
-        let mut c = c;
-        let st = c.data_mut();
-        // Rate limit: 100 lines per 10 s per instance.
-        if st.log_window.0.elapsed() > Duration::from_secs(10) {
-            st.log_window = (Instant::now(), 0);
-        }
-        st.log_window.1 += 1;
-        if st.log_window.1 > 100 {
-            return;
-        }
-        let lvl = match level {
-            0 => "error",
-            1 => "warn",
-            2 => "info",
-            _ => "debug",
-        };
-        let text: String = String::from_utf8_lossy(&bytes).chars().filter(|c| !c.is_control()).take(300).collect();
-        push_log(&st.log, format!("[{lvl}] {text}"));
-        tracing::debug!(plugin = %st.plugin_id, "{text}");
-    });
+    let _ = l.func_wrap(
+        "ember",
+        "log",
+        |c: Caller<'_, HostState>, level: i32, ptr: i32, len: i32| {
+            let Some(bytes) = read_bytes(&c, ptr, len, 1024) else {
+                return;
+            };
+            let mut c = c;
+            let st = c.data_mut();
+            // Rate limit: 100 lines per 10 s per instance.
+            if st.log_window.0.elapsed() > Duration::from_secs(10) {
+                st.log_window = (Instant::now(), 0);
+            }
+            st.log_window.1 += 1;
+            if st.log_window.1 > 100 {
+                return;
+            }
+            let lvl = match level {
+                0 => "error",
+                1 => "warn",
+                2 => "info",
+                _ => "debug",
+            };
+            let text: String = String::from_utf8_lossy(&bytes)
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(300)
+                .collect();
+            push_log(&st.log, format!("[{lvl}] {text}"));
+            tracing::debug!(plugin = %st.plugin_id, "{text}");
+        },
+    );
     let _ = l.func_wrap("ember", "audio_level", |c: Caller<'_, HostState>| -> f32 {
         let s = c.data();
-        if s.perms.contains(&Permission::ReadAudio) { s.audio.level } else { -1.0 }
-    });
-    let _ = l.func_wrap("ember", "audio_bands", |mut c: Caller<'_, HostState>, ptr: i32, len: i32| -> i32 {
-        if !c.data().perms.contains(&Permission::ReadAudio) {
-            return -1;
+        if s.perms.contains(&Permission::ReadAudio) {
+            s.audio.level
+        } else {
+            -1.0
         }
-        let n = (len.max(0) as usize).min(BANDS);
-        let bytes: Vec<u8> = c.data().audio.bands[..n].iter().flat_map(|b| b.to_le_bytes()).collect();
-        if write_bytes(&mut c, ptr, &bytes) { n as i32 } else { -2 }
     });
+    let _ = l.func_wrap(
+        "ember",
+        "audio_bands",
+        |mut c: Caller<'_, HostState>, ptr: i32, len: i32| -> i32 {
+            if !c.data().perms.contains(&Permission::ReadAudio) {
+                return -1;
+            }
+            let n = (len.max(0) as usize).min(BANDS);
+            let bytes: Vec<u8> = c.data().audio.bands[..n]
+                .iter()
+                .flat_map(|b| b.to_le_bytes())
+                .collect();
+            if write_bytes(&mut c, ptr, &bytes) {
+                n as i32
+            } else {
+                -2
+            }
+        },
+    );
     let _ = l.func_wrap("ember", "sensor", |c: Caller<'_, HostState>, id: i32| -> f32 {
         let s = c.data();
         if !s.perms.contains(&Permission::ReadSensors) {
@@ -365,44 +435,82 @@ fn linker(engine: &Engine) -> Linker<HostState> {
         }
         .unwrap_or(f32::NAN)
     });
-    let _ = l.func_wrap("ember", "screen_sample", |c: Caller<'_, HostState>, x: f32, y: f32| -> i32 {
-        let s = c.data();
-        if !s.perms.contains(&Permission::ReadScreen) || s.screen.width == 0 || !x.is_finite() || !y.is_finite() {
-            return -1;
-        }
-        let (w, h) = (s.screen.width as usize, s.screen.height as usize);
-        let px = ((x.clamp(0.0, 1.0) * w as f32) as usize).min(w - 1);
-        let py = ((y.clamp(0.0, 1.0) * h as f32) as usize).min(h - 1);
-        s.screen.pixels.get(py * w + px).map_or(-1, |c| ((c.r as i32) << 16) | ((c.g as i32) << 8) | c.b as i32)
-    });
-    let _ = l.func_wrap("ember", "storage_get", |mut c: Caller<'_, HostState>, kp: i32, kl: i32, op: i32, cap: i32| -> i32 {
-        if !c.data().perms.contains(&Permission::Storage) {
-            return -1;
-        }
-        let Some(k) = read_bytes(&c, kp, kl, 128) else { return -5 };
-        let key = String::from_utf8_lossy(&k).to_string();
-        let Some(v) = c.data_mut().storage().get(&key).cloned() else { return -2 };
-        if v.len() > cap.max(0) as usize {
-            return -3;
-        }
-        if write_bytes(&mut c, op, v.as_bytes()) { v.len() as i32 } else { -5 }
-    });
-    let _ = l.func_wrap("ember", "storage_set", |mut c: Caller<'_, HostState>, kp: i32, kl: i32, vp: i32, vl: i32| -> i32 {
-        if !c.data().perms.contains(&Permission::Storage) {
-            return -1;
-        }
-        let (Some(k), Some(v)) = (read_bytes(&c, kp, kl, 128), read_bytes(&c, vp, vl, STORAGE_QUOTA)) else { return -5 };
-        let (key, val) = (String::from_utf8_lossy(&k).to_string(), String::from_utf8_lossy(&v).to_string());
-        let st = c.data_mut();
-        let used: usize = st.storage().iter().filter(|(kk, _)| **kk != key).map(|(kk, vv)| kk.len() + vv.len()).sum();
-        if used + key.len() + val.len() > STORAGE_QUOTA {
-            return -4;
-        }
-        st.storage().insert(key, val);
-        st.storage_dirty = true;
-        st.flush_storage(false);
-        0
-    });
+    let _ = l.func_wrap(
+        "ember",
+        "screen_sample",
+        |c: Caller<'_, HostState>, x: f32, y: f32| -> i32 {
+            let s = c.data();
+            if !s.perms.contains(&Permission::ReadScreen)
+                || s.screen.width == 0
+                || !x.is_finite()
+                || !y.is_finite()
+            {
+                return -1;
+            }
+            let (w, h) = (s.screen.width as usize, s.screen.height as usize);
+            let px = ((x.clamp(0.0, 1.0) * w as f32) as usize).min(w - 1);
+            let py = ((y.clamp(0.0, 1.0) * h as f32) as usize).min(h - 1);
+            s.screen
+                .pixels
+                .get(py * w + px)
+                .map_or(-1, |c| ((c.r as i32) << 16) | ((c.g as i32) << 8) | c.b as i32)
+        },
+    );
+    let _ = l.func_wrap(
+        "ember",
+        "storage_get",
+        |mut c: Caller<'_, HostState>, kp: i32, kl: i32, op: i32, cap: i32| -> i32 {
+            if !c.data().perms.contains(&Permission::Storage) {
+                return -1;
+            }
+            let Some(k) = read_bytes(&c, kp, kl, 128) else {
+                return -5;
+            };
+            let key = String::from_utf8_lossy(&k).to_string();
+            let Some(v) = c.data_mut().storage().get(&key).cloned() else {
+                return -2;
+            };
+            if v.len() > cap.max(0) as usize {
+                return -3;
+            }
+            if write_bytes(&mut c, op, v.as_bytes()) {
+                v.len() as i32
+            } else {
+                -5
+            }
+        },
+    );
+    let _ = l.func_wrap(
+        "ember",
+        "storage_set",
+        |mut c: Caller<'_, HostState>, kp: i32, kl: i32, vp: i32, vl: i32| -> i32 {
+            if !c.data().perms.contains(&Permission::Storage) {
+                return -1;
+            }
+            let (Some(k), Some(v)) = (read_bytes(&c, kp, kl, 128), read_bytes(&c, vp, vl, STORAGE_QUOTA))
+            else {
+                return -5;
+            };
+            let (key, val) = (
+                String::from_utf8_lossy(&k).to_string(),
+                String::from_utf8_lossy(&v).to_string(),
+            );
+            let st = c.data_mut();
+            let used: usize = st
+                .storage()
+                .iter()
+                .filter(|(kk, _)| **kk != key)
+                .map(|(kk, vv)| kk.len() + vv.len())
+                .sum();
+            if used + key.len() + val.len() > STORAGE_QUOTA {
+                return -4;
+            }
+            st.storage().insert(key, val);
+            st.storage_dirty = true;
+            st.flush_storage(false);
+            0
+        },
+    );
     l
 }
 
@@ -413,7 +521,11 @@ pub fn encode_params(params: &[ParamDescriptor], spec: &EffectSpec) -> Vec<u8> {
     let mut words = vec![0u32; params.len() * PARAM_STRIDE];
     let rgb = |c: Rgb| ((c.r as u32) << 16) | ((c.g as u32) << 8) | c.b as u32;
     for (i, p) in params.iter().enumerate() {
-        let v = spec.params.get(&p.key).and_then(|v| p.sanitize(v)).unwrap_or_else(|| p.default.clone());
+        let v = spec
+            .params
+            .get(&p.key)
+            .and_then(|v| p.sanitize(v))
+            .unwrap_or_else(|| p.default.clone());
         let w = &mut words[i * PARAM_STRIDE..(i + 1) * PARAM_STRIDE];
         match v {
             ParamValue::Float(f) => w[0] = f.to_bits(),
@@ -467,7 +579,11 @@ impl WasmEffect {
         let state = HostState {
             memory: None,
             perms: l.perms.iter().copied().collect(),
-            limits: StoreLimitsBuilder::new().memory_size(MEMORY_LIMIT).instances(1).trap_on_grow_failure(true).build(),
+            limits: StoreLimitsBuilder::new()
+                .memory_size(MEMORY_LIMIT)
+                .instances(1)
+                .trap_on_grow_failure(true)
+                .build(),
             audio: AudioData::default(),
             sensors: SensorData::default(),
             screen: ScreenData::default(),
@@ -482,22 +598,38 @@ impl WasmEffect {
         let mut store = Store::new(engine, state);
         store.limiter(|s| &mut s.limits);
         store.set_fuel(FUEL_PER_CREATE).map_err(|e| e.to_string())?;
-        let instance = linker(engine).instantiate_and_start(&mut store, &l.module).map_err(|e| e.to_string())?;
+        let instance = linker(engine)
+            .instantiate_and_start(&mut store, &l.module)
+            .map_err(|e| e.to_string())?;
         let memory = instance.get_memory(&store, "memory").ok_or("no memory export")?;
         store.data_mut().memory = Some(memory);
-        let abi: TypedFunc<(), i32> = instance.get_typed_func(&store, "ember_abi_version").map_err(|e| e.to_string())?;
+        let abi: TypedFunc<(), i32> = instance
+            .get_typed_func(&store, "ember_abi_version")
+            .map_err(|e| e.to_string())?;
         let v = abi.call(&mut store, ()).map_err(|e| e.to_string())?;
         if v != ABI_VERSION {
             return Err(format!("plugin uses ABI v{v}, host supports v{ABI_VERSION}"));
         }
-        let alloc: TypedFunc<i32, i32> = instance.get_typed_func(&store, "ember_alloc").map_err(|e| e.to_string())?;
-        let create: TypedFunc<(i32, i32, i32), i32> =
-            instance.get_typed_func(&store, "ember_effect_create").map_err(|e| e.to_string())?;
-        let render = instance.get_typed_func(&store, "ember_effect_render").map_err(|e| e.to_string())?;
-        let destroy = instance.get_typed_func(&store, "ember_effect_destroy").map_err(|e| e.to_string())?;
+        let alloc: TypedFunc<i32, i32> = instance
+            .get_typed_func(&store, "ember_alloc")
+            .map_err(|e| e.to_string())?;
+        let create: TypedFunc<(i32, i32, i32), i32> = instance
+            .get_typed_func(&store, "ember_effect_create")
+            .map_err(|e| e.to_string())?;
+        let render = instance
+            .get_typed_func(&store, "ember_effect_render")
+            .map_err(|e| e.to_string())?;
+        let destroy = instance
+            .get_typed_func(&store, "ember_effect_destroy")
+            .map_err(|e| e.to_string())?;
         let params = encode_params(&decl.params, spec);
-        let pptr = alloc.call(&mut store, params.len().max(4) as i32).map_err(|e| e.to_string())?;
-        let ok = memory.data_mut(&mut store).get_mut(pptr as usize..pptr as usize + params.len()).map(|d| d.copy_from_slice(&params));
+        let pptr = alloc
+            .call(&mut store, params.len().max(4) as i32)
+            .map_err(|e| e.to_string())?;
+        let ok = memory
+            .data_mut(&mut store)
+            .get_mut(pptr as usize..pptr as usize + params.len())
+            .map(|d| d.copy_from_slice(&params));
         if ok.is_none() {
             return Err("ember_alloc returned an invalid pointer".into());
         }
@@ -534,7 +666,10 @@ impl WasmEffect {
     fn fault(&mut self, what: String) {
         self.faulted = true;
         let n = self.faults.fetch_add(1, Ordering::Relaxed) + 1;
-        push_log(&self.log, format!("[host] effect stopped: {what} (fault {n}/{MAX_FAULTS})"));
+        push_log(
+            &self.log,
+            format!("[host] effect stopped: {what} (fault {n}/{MAX_FAULTS})"),
+        );
         tracing::warn!("plugin effect fault: {what}");
     }
 }
@@ -604,11 +739,18 @@ impl Effect for WasmEffect {
         }
         let t0 = Instant::now();
         let call = self.store.set_fuel(FUEL_PER_CALL).and_then(|_| {
-            self.render.call(&mut self.store, (self.handle, ctx.t, ctx.dt, self.pos_ptr, n as i32, self.out_ptr))
+            self.render.call(
+                &mut self.store,
+                (self.handle, ctx.t, ctx.dt, self.pos_ptr, n as i32, self.out_ptr),
+            )
         });
         if let Err(e) = call {
             let msg = e.to_string();
-            let msg = if msg.contains("fuel") { format!("exceeded its CPU budget ({msg})") } else { format!("crashed: {msg}") };
+            let msg = if msg.contains("fuel") {
+                format!("exceeded its CPU budget ({msg})")
+            } else {
+                format!("crashed: {msg}")
+            };
             self.fault(msg);
             out.fill(Rgb::BLACK);
             return;
@@ -616,11 +758,15 @@ impl Effect for WasmEffect {
         let el = t0.elapsed();
         if el > Duration::from_millis(8) && !self.slow_warned {
             self.slow_warned = true;
-            push_log(&self.log, format!("[host] warning: render took {} ms for {n} LEDs", el.as_millis()));
+            push_log(
+                &self.log,
+                format!("[host] warning: render took {} ms for {n} LEDs", el.as_millis()),
+            );
         }
         match self.memory.data(&self.store).get(op..op + n * 3) {
             Some(bytes) => {
-                for (o, c) in out.iter_mut().zip(bytes.chunks_exact(3)) {
+                let (triples, _) = bytes.as_chunks::<3>();
+                for (o, c) in out.iter_mut().zip(triples) {
                     *o = Rgb::new(c[0], c[1], c[2]);
                 }
             }
