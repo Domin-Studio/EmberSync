@@ -96,6 +96,9 @@ pub enum Request {
     SetDemoDevices {
         enabled: bool,
     },
+    SetRamLighting {
+        enabled: bool,
+    },
     ReloadPlugins,
     SetPluginEnabled {
         id: String,
@@ -181,6 +184,7 @@ pub struct ServiceState {
     pub openrgb: OpenRgbBridge,
     pub render: RenderSettings,
     pub demo_devices: bool,
+    pub ram_lighting: bool,
     pub developer_mode: bool,
     pub plugins: Vec<PluginSummary>,
     pub stats: EngineStats,
@@ -317,5 +321,38 @@ mod tests {
             name.starts_with("\\\\.\\pipe\\"),
             "must be a local pipe path: {name}"
         );
+    }
+}
+
+/// Protocol between the service and the elevated SMBus helper (`embersync-smbus.exe`).
+/// Deliberately tiny: the helper never exposes raw bus access.
+pub mod smbus {
+    use crate::Rgb;
+    use serde::{Deserialize, Serialize};
+
+    pub fn pipe_name() -> String {
+        format!("{}.SMBus", super::pipe_name())
+    }
+
+    #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct Stick {
+        /// SMBus address of an identified, confirmed controller.
+        pub addr: u8,
+        pub version: String,
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "op", rename_all = "snake_case")]
+    pub enum Request {
+        List,
+        SetColors { addr: u8, colors: Vec<Rgb> },
+    }
+
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "kind", rename_all = "snake_case")]
+    pub enum Response {
+        Sticks { sticks: Vec<Stick> },
+        Ok,
+        Error { message: String },
     }
 }

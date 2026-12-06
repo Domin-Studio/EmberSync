@@ -165,13 +165,29 @@ impl Engine {
             }
             keep
         });
-        let changed = before != self.slots.len() || !res.opened.is_empty();
+        let mut changed = before != self.slots.len() || !res.opened.is_empty();
         for d in res.opened {
             self.add_driver(d);
         }
+        changed |= self.scan_ram();
         if changed {
             self.rebuild();
         }
+    }
+
+    /// RAM sticks via the elevated SMBus helper, when the user enabled RAM lighting.
+    fn scan_ram(&mut self) -> bool {
+        if !self.cfg.ram_lighting || self.slots.iter().any(|s| s.driver.hw_key().starts_with("smbus:")) {
+            return false;
+        }
+        let Some((conn, sticks)) = embersync_hw::drivers::smbus_proxy::connect() else {
+            return false;
+        };
+        for (slot, stick) in sticks.iter().enumerate() {
+            let d = embersync_hw::drivers::smbus_proxy::RamStick::new(conn.clone(), stick, slot);
+            self.add_driver(Box::new(d));
+        }
+        !sticks.is_empty()
     }
 
     pub fn add_driver(&mut self, mut driver: Box<dyn Driver>) {
@@ -612,6 +628,7 @@ impl Engine {
             openrgb: self.cfg.openrgb.clone(),
             render: self.cfg.render.clone(),
             demo_devices: self.cfg.demo_devices,
+            ram_lighting: self.cfg.ram_lighting,
             developer_mode: settings.developer_mode,
             plugins: self
                 .plugins
@@ -824,6 +841,17 @@ impl Engine {
                 self.cfg.render = render;
                 self.cfg.validate();
                 self.cfg_dirty = true;
+                self.rebuild();
+                Response::Ok
+            }
+            Request::SetRamLighting { enabled } => {
+                self.cfg.ram_lighting = enabled;
+                self.cfg_dirty = true;
+                if !enabled {
+                    self.slots.retain(|s| !s.driver.hw_key().starts_with("smbus:"));
+                } else {
+                    self.scan_ram();
+                }
                 self.rebuild();
                 Response::Ok
             }

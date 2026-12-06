@@ -455,6 +455,13 @@ pub fn on_done(app: &mut App, done: Done) {
             let r = result.map(|img| app.ctx.load_texture(&url, img, egui::TextureOptions::LINEAR));
             app.market.images.insert(url, r);
         }
+        Done::PawnIoModule(r) => {
+            app.integrations.module_busy = false;
+            match r {
+                Ok(()) => app.toast("PawnIO SMBus module downloaded and verified"),
+                Err(e) => app.toast_err(format!("Module download failed: {e}")),
+            }
+        }
     }
 }
 

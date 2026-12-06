@@ -340,6 +340,33 @@ pub fn write_zip<'a>(entries: impl Iterator<Item = (&'a str, &'a [u8])>) -> Resu
     Ok(cur.into_inner())
 }
 
+/// Extract a single file (matched by file name, any folder) from a zip already verified by checksum.
+pub fn extract_one(bytes: &[u8], file_name: &str, max: u64) -> Result<Vec<u8>, PackageError> {
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes))
+        .map_err(|e| PackageError::Archive(e.to_string()))?;
+    for i in 0..zip.len() {
+        let mut f = zip
+            .by_index(i)
+            .map_err(|e| PackageError::Archive(e.to_string()))?;
+        let name = f
+            .name()
+            .map_err(|e| PackageError::Archive(e.to_string()))?
+            .to_string();
+        if name.rsplit('/').next() == Some(file_name) && !f.is_dir() {
+            let mut buf = Vec::new();
+            (&mut f)
+                .take(max + 1)
+                .read_to_end(&mut buf)
+                .map_err(|e| PackageError::Archive(e.to_string()))?;
+            if buf.len() as u64 > max {
+                return Err(PackageError::TooLarge(file_name.into()));
+            }
+            return Ok(buf);
+        }
+    }
+    Err(PackageError::Missing(file_name.into()))
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;

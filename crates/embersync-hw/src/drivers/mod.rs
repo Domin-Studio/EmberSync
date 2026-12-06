@@ -6,3 +6,4 @@ pub mod ddp;
 pub mod mock;
 pub mod quadcast;
 pub mod razer;
+pub mod smbus_proxy;

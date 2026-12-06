@@ -16,6 +16,7 @@ pub enum Job {
     Image {
         url: String,
     },
+    PawnIoModule,
 }
 
 pub enum Done {
@@ -37,6 +38,7 @@ pub enum Done {
         url: String,
         result: Result<eframe::egui::ColorImage, String>,
     },
+    PawnIoModule(Result<(), String>),
 }
 
 pub struct Tasks {
@@ -71,6 +73,7 @@ impl Tasks {
                         let result = market.download_entry(&entry).map_err(|e| e.to_string());
                         Done::ThemePackage { entry, result }
                     }
+                    Job::PawnIoModule => Done::PawnIoModule(fetch_pawnio_module(&market)),
                     Job::Image { url } => {
                         let result = market
                             .image(&url)
@@ -111,4 +114,18 @@ pub fn decode(bytes: &[u8]) -> Result<eframe::egui::ColorImage, String> {
         size,
         img.as_raw(),
     ))
+}
+
+/// Download the official signed PawnIO module release from GitHub, verify the archive's SHA-256,
+/// and store only the SMBus module the RAM helper needs.
+fn fetch_pawnio_module(market: &embersync_market::Market) -> Result<(), String> {
+    use embersync_hw::pawnio::{MODULES_RELEASE, MODULES_ZIP_SHA256, SMBUS_MODULE};
+    let zip = market
+        .download_verified(MODULES_RELEASE, MODULES_ZIP_SHA256, 2 * 1024 * 1024)
+        .map_err(|e| e.to_string())?;
+    let module =
+        embersync_plugin::package::extract_one(&zip, SMBUS_MODULE, 1024 * 1024).map_err(|e| e.to_string())?;
+    let dir = embersync_core::paths::data_dir().join("pawnio");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join(SMBUS_MODULE), module).map_err(|e| e.to_string())
 }

@@ -156,6 +156,8 @@ pub struct ServiceConfig {
     pub plugins: PluginSettings,
     /// Show three simulated devices (keyboard, mousepad, strip) for trying EmberSync without hardware.
     pub demo_devices: bool,
+    /// Drive RAM lighting through the elevated SMBus helper (PawnIO).
+    pub ram_lighting: bool,
 }
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -175,6 +177,7 @@ impl Default for ServiceConfig {
             render: RenderSettings::default(),
             plugins: PluginSettings::default(),
             demo_devices: false,
+            ram_lighting: false,
         }
     }
 }

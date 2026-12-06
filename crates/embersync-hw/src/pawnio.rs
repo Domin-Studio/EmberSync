@@ -65,6 +65,7 @@ fn wide(s: &str) -> Vec<u16> {
 }
 
 /// Is the PawnIO driver installed (device present)?
+#[allow(dead_code)]
 pub fn installed() -> bool {
     PawnIo::open().is_ok()
 }
@@ -258,5 +259,22 @@ impl Smbus for PawnIoSmbus {
             *w = u64::from_le_bytes(bytes[i * 8..i * 8 + 8].try_into().unwrap_or([0; 8]));
         }
         self.xfer(addr, false, cmd, P_BLOCK_DATA, words).map(|_| ())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PawnIoStatus {
+    NotInstalled,
+    /// Installed; opening it needs administrator rights (the elevated helper does this).
+    NeedsAdmin,
+    Available,
+}
+
+/// Driver status as seen from the current (possibly unelevated) process.
+pub fn status() -> PawnIoStatus {
+    match PawnIo::open() {
+        Ok(_) => PawnIoStatus::Available,
+        Err(SmbusError::Driver(m)) if m.contains("administrator") => PawnIoStatus::NeedsAdmin,
+        Err(_) => PawnIoStatus::NotInstalled,
     }
 }

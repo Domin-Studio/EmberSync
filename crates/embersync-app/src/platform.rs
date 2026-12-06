@@ -155,3 +155,30 @@ pub fn style_title_bar(
         }
     }
 }
+
+/// Start the RAM helper with administrator rights (Windows shows a UAC prompt).
+pub fn start_smbus_helper() -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let helper = HSTRING::from(exe.with_file_name("embersync-smbus.exe").display().to_string());
+    let r = unsafe {
+        ShellExecuteW(
+            None,
+            w!("runas"),
+            &helper,
+            PCWSTR::null(),
+            PCWSTR::null(),
+            windows::Win32::UI::WindowsAndMessaging::SW_HIDE,
+        )
+    };
+    r.0 as isize > 32
+}
+
+pub fn smbus_helper_running() -> bool {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(embersync_core::ipc::smbus::pipe_name())
+        .is_ok()
+}

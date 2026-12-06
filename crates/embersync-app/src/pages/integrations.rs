@@ -11,6 +11,110 @@ pub struct State {
     name: String,
     address: String,
     leds: u16,
+    pub module_busy: bool,
+    /// Set after launching the helper: rescan until the RAM appears (or 20 s pass).
+    ram_pending: Option<std::time::Instant>,
+    pawnio: Option<(std::time::Instant, embersync_hw::pawnio::PawnIoStatus)>,
+}
+
+/// Guided setup for RAM lighting: PawnIO driver → verified module → elevated helper.
+fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceState) {
+    use crate::kit;
+    use embersync_hw::pawnio::PawnIoStatus;
+    let col = app.colors.clone();
+    // Re-check the driver at most every 5 s (cheap: one CreateFile call).
+    let refresh = app
+        .integrations
+        .pawnio
+        .is_none_or(|(t, _)| t.elapsed().as_secs() >= 5);
+    if refresh {
+        app.integrations.pawnio = Some((std::time::Instant::now(), embersync_hw::pawnio::status()));
+    }
+    let driver = app
+        .integrations
+        .pawnio
+        .map(|(_, s)| s)
+        .unwrap_or(PawnIoStatus::NotInstalled);
+    let module = embersync_core::paths::data_dir()
+        .join("pawnio")
+        .join(embersync_hw::pawnio::SMBUS_MODULE)
+        .exists();
+    let helper = crate::platform::smbus_helper_running();
+    let sticks = st
+        .devices
+        .iter()
+        .filter(|d| d.info.driver == "crucial-ballistix")
+        .count();
+    if let Some(t) = app.integrations.ram_pending {
+        if sticks > 0 || t.elapsed().as_secs() > 20 {
+            app.integrations.ram_pending = None;
+        } else if helper && t.elapsed().as_millis() % 2000 < 40 {
+            app.send(Request::Rescan);
+        }
+    }
+    kit::card_frame(&col, false).inner_margin(20.0).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal(|ui| {
+            kit::icon_tile(ui, &col, icon::CPU, 44.0, col.accent);
+            ui.vertical(|ui| {
+                ui.horizontal(|ui| {
+                    ui.label(kit::h("Memory (RAM) lighting", 17.0, col.text));
+                    widgets::badge(ui, "Experimental", col.warning);
+                });
+                ui.label(RichText::new("Crucial Ballistix RGB · uses the signed PawnIO driver for SMBus access").size(12.5).color(col.muted));
+            });
+        });
+        ui.add_space(10.0);
+        let step = |ui: &mut egui::Ui, done: bool, text: &str| {
+            ui.horizontal(|ui| {
+                let (ic, c) = if done { (icon::CHECK_CIRCLE, col.success) } else { (icon::CIRCLE, col.muted) };
+                ui.label(RichText::new(ic).size(17.0).color(c));
+                ui.label(RichText::new(text).color(if done { col.text } else { col.muted }));
+            });
+        };
+        step(ui, driver != PawnIoStatus::NotInstalled, "PawnIO driver installed");
+        if driver == PawnIoStatus::NotInstalled && kit::ghost(ui, &col, &format!("{}  Get PawnIO (pawnio.eu)", icon::ARROW_SQUARE_OUT)).clicked() {
+            crate::platform::open_url("https://pawnio.eu/");
+        }
+        step(ui, module, "SMBus module downloaded from PawnIO's GitHub releases and checksum-verified");
+        if !module {
+            let label = if app.integrations.module_busy { "Downloading…" } else { "Download module" };
+            if kit::ghost(ui, &col, &format!("{}  {label}", icon::DOWNLOAD_SIMPLE)).clicked() && !app.integrations.module_busy {
+                app.integrations.module_busy = true;
+                app.tasks().run(crate::tasks::Job::PawnIoModule);
+            }
+        }
+        step(ui, helper, "RAM helper running (needs administrator approval once per session)");
+        step(ui, sticks > 0, &format!("RAM found: {sticks} stick(s)"));
+        ui.add_space(8.0);
+        ui.horizontal(|ui| {
+            let ready = driver != PawnIoStatus::NotInstalled && module;
+            if st.ram_lighting && helper {
+                if kit::ghost(ui, &col, "Turn off RAM lighting").clicked() {
+                    app.send(Request::SetRamLighting { enabled: false });
+                }
+            } else if !ready {
+                ui.add_enabled(false, egui::Button::new(format!("{}  Enable RAM lighting", icon::LIGHTNING)));
+            } else if kit::primary(ui, &col, &format!("{}  Enable RAM lighting", icon::LIGHTNING)).clicked() {
+                if crate::platform::start_smbus_helper() {
+                    app.send(Request::SetRamLighting { enabled: true });
+                    app.integrations.ram_pending = Some(std::time::Instant::now());
+                } else {
+                    app.toast_err("The RAM helper wasn't started (administrator approval declined?)");
+                }
+            }
+            if app.integrations.ram_pending.is_some() {
+                ui.spinner();
+                ui.label(RichText::new("Looking for your RAM…").color(col.muted));
+            }
+        });
+        ui.label(
+            RichText::new("Safety: the helper identifies controllers with reads only, never writes to the memory's SPD chip, and shares the SMBus lock other hardware tools use.")
+                .size(11.5)
+                .color(col.muted),
+        );
+    });
+    ui.add_space(10.0);
 }
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
@@ -24,6 +128,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     );
     let active = st.stats.active_inputs.join(", ");
     egui::ScrollArea::vertical().show(ui, |ui| {
+        ram_card(app, ui, &st);
         let use_effect = |app: &mut App, ui: &mut egui::Ui, title: &str, ic: &str, what: &str, effect: &str, input: &str| {
             widgets::card(ui, &col, |ui| {
                 ui.horizontal(|ui| {

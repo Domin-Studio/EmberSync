@@ -41,7 +41,7 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 
 | Manufacturer | Model | Bus | Features | Status | Notes |
 |---|---|---|---|---|---|
-| Crucial | Ballistix RGB DDR4 (BL8G32C16U4WL) | SMBus | — | ⛔ Not supported yet | RAM lighting is on the motherboard's SMBus, which Windows exposes only to kernel drivers. EmberSync does not ship its own kernel driver. Options under consideration: the signed PawnIO driver (used by OpenRGB/FanControl) or an OpenRGB bridge. **Decision pending.** |
+| Crucial | Ballistix RGB DDR4 (BL8G32C16U4WL) | SMBus via PawnIO (elevated helper) | 🧪 8-LED direct colour per stick | 🧪 Experimental — awaiting hardware test | Implemented: read-only identification, Micron confirmation, direct colour planes, SPD write-protection; PawnIO module download verified. Needs PawnIO installed on the test PC before it can be verified. |
 | Corsair, G.Skill, Kingston, TeamGroup, ADATA | RGB DDR4/DDR5 | SMBus | — | ⛔ Not supported yet | Same limitation. |
 
 ## Keyboards

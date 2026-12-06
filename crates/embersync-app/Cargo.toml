@@ -19,6 +19,7 @@ embersync-plugin = { workspace = true, default-features = false }
 embersync-theme.workspace = true
 embersync-market.workspace = true
 embersync-engine.workspace = true
+embersync-hw.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tracing.workspace = true
