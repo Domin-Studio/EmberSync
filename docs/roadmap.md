@@ -36,7 +36,7 @@ start it and everything is just there.
 | 4 | **RAM: one helper call per frame for all sticks** (the Eco / Balanced / Smooth refresh setting shipped 2026-12-06). Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
 | 5 | **UI consistency pass** — Devices and Marketplace details onto the newest kit; keyboard navigation everywhere (Layout, Profiles, Settings, Integrations and Cooling were rebuilt 2026-12-06) | Premium feel everywhere | S |
 | 6 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 7 | **Fan curve editor** — drag curve points (presets work today), pick the temperature source per fan | Fine-grained control | S |
+| 7 | **Fan curves per temperature source** (curve editor with draggable points shipped 2026-12-06): pick CPU or motherboard temperature per fan | Fine-grained control | S |
 
 ## 3. Next — the following few weeks
 
