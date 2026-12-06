@@ -232,6 +232,12 @@ fn worker(mut driver: Box<dyn Driver>, shared: Arc<Shared>) {
             Some(Ok(())) => {
                 errors_in_row = 0;
                 st.writes += 1;
+                // Slow buses (e.g. RAM on SMBus): hold further frames until the interval passes;
+                // newer frames replace older ones in the mailbox meanwhile.
+                if let Some(min) = driver.min_frame_interval() {
+                    st.paused_until =
+                        Some(Instant::now() + min.saturating_sub(Duration::from_micros(elapsed as u64)));
+                }
                 st.last_error = None;
                 st.write_us = if st.write_us == 0 {
                     elapsed

@@ -190,6 +190,41 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.add_space(12.0);
         }
 
+        // ------------------------------------------------ cooling (read-only)
+        if let Some(hw) = st.hw_sensors.as_ref().filter(|s| !s.temps.is_empty() || !s.fans.is_empty()) {
+            ui.add_space(4.0);
+            kit::card_frame(&col, false).inner_margin(20.0).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    kit::overline(ui, &col, "Temperatures & fans");
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(format!("{} · monitoring only", hw.chip)).size(12.0).color(col.muted));
+                    });
+                });
+                ui.add_space(6.0);
+                let spinning: Vec<_> = hw.fans.iter().filter(|f| f.rpm.is_some_and(|r| r > 0)).collect();
+                let idle = hw.fans.len() - spinning.len();
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::TOP).with_main_wrap(true), |ui| {
+                    ui.spacing_mut().item_spacing = vec2(12.0, 12.0);
+                    for t in &hw.temps {
+                        reading(ui, &col, icon::THERMOMETER, format!("{:.0} °C", t.celsius), &t.name);
+                    }
+                    for f in &spinning {
+                        reading(ui, &col, icon::FAN, format!("{} rpm", f.rpm.unwrap_or(0)), &f.name);
+                    }
+                });
+                if idle > 0 {
+                    ui.add_space(6.0);
+                    ui.label(
+                        RichText::new(format!("{idle} more fan headers report 0 rpm (nothing connected, or the fan is stopped)."))
+                            .size(12.0)
+                            .color(col.muted),
+                    );
+                }
+            });
+            ui.add_space(12.0);
+        }
+
         // ------------------------------------------------ performance
         ui.add_space(4.0);
         kit::card_frame(&col, false).inner_margin(20.0).show(ui, |ui| {
@@ -239,4 +274,22 @@ fn fmt_uptime(s: u64) -> String {
     } else {
         format!("{}m", s / 60)
     }
+}
+
+/// One sensor tile: icon, value, label.
+fn reading(ui: &mut egui::Ui, col: &crate::style::Colors, glyph: &str, value: String, label: &str) {
+    egui::Frame::new()
+        .fill(col.surface_alt)
+        .corner_radius(10.0)
+        .inner_margin(egui::Margin::symmetric(14, 10))
+        .show(ui, |ui| {
+            ui.set_min_width(130.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(glyph).size(22.0).color(col.accent));
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(value).font(kit::semibold(17.0)).color(col.text));
+                    ui.label(RichText::new(label).size(11.5).color(col.muted));
+                });
+            });
+        });
 }

@@ -117,6 +117,8 @@ pub struct CrucialStick<B: Smbus> {
     key: String,
     info: DeviceInfo,
     direct_ready: bool,
+    /// Last planes written; unchanged planes are skipped (each costs ~2 ms of SMBus time).
+    sent: [Option<[u8; LEDS]>; 3],
 }
 
 impl<B: Smbus> CrucialStick<B> {
@@ -150,6 +152,7 @@ impl<B: Smbus> CrucialStick<B> {
             key: format!("smbus:{addr:02x}"),
             info,
             direct_ready: false,
+            sent: [None; 3],
         }
     }
 }
@@ -173,6 +176,7 @@ impl<B: Smbus> Driver for CrucialStick<B> {
             write_reg(&mut *bus, a, REG_P2, 0x10)?;
             write_reg(&mut *bus, a, REG_COMMIT, COMMIT_MODE)?;
             self.direct_ready = true;
+            self.sent = [None; 3];
         }
         let mut planes = [[0u8; LEDS]; 3];
         for (i, c) in colors.iter().take(LEDS).enumerate() {
@@ -180,9 +184,14 @@ impl<B: Smbus> Driver for CrucialStick<B> {
             planes[1][i] = c.g;
             planes[2][i] = c.b;
         }
-        write_block(&mut *bus, a, PLANE_R, &planes[0])?;
-        write_block(&mut *bus, a, PLANE_G, &planes[1])?;
-        write_block(&mut *bus, a, PLANE_B, &planes[2])?;
+        for (i, reg) in [PLANE_R, PLANE_G, PLANE_B].into_iter().enumerate() {
+            if self.sent[i] != Some(planes[i]) {
+                // Forget the cache first so a failed write is retried next frame.
+                self.sent[i] = None;
+                write_block(&mut *bus, a, reg, &planes[i])?;
+                self.sent[i] = Some(planes[i]);
+            }
+        }
         Ok(())
     }
 }
@@ -245,6 +254,24 @@ mod tests {
         assert_eq!(blocks.len(), 3);
         assert_eq!(blocks[0], &vec![0, 1, 2, 3, 4, 5, 6, 7]);
         assert_eq!(blocks[2], &vec![20, 21, 22, 23, 24, 25, 26, 27]);
+        drop(g);
+
+        // Same frame again: nothing sent. Only red changes: only the red plane is sent.
+        let block_count = |bus: &Arc<Mutex<GuardedSmbus<MockSmbus>>>| {
+            bus.lock()
+                .unwrap()
+                .inner_writes()
+                .iter()
+                .filter(|(_, c, _)| *c == 0x03)
+                .count()
+        };
+        stick.set_colors(&colors).unwrap();
+        assert_eq!(block_count(&bus), 3);
+        let redder: Vec<Rgb> = colors.iter().map(|c| Rgb::new(255, c.g, c.b)).collect();
+        stick.set_colors(&redder).unwrap();
+        assert_eq!(block_count(&bus), 4);
+        let last = bus.lock().unwrap().inner_writes().last().unwrap().2.clone();
+        assert_eq!(last, vec![255; 8]);
     }
 
     #[test]

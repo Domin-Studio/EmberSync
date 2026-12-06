@@ -3,7 +3,8 @@
 //! - Memory load: `GlobalMemoryStatusEx`.
 //! - Temperature: the `\Thermal Zone Information(*)\Temperature` performance counter (ACPI thermal
 //!   zones). Many desktop boards expose no zone or a static value; per-core CPU temperatures need
-//!   MSR access through a kernel driver, which EmberSync deliberately does not install.
+//!   MSR access through a kernel driver. When the elevated helper is running, the motherboard
+//!   chip's CPU temperature (PECI/CPUTIN, see `hwmon`) is used instead.
 //!
 //! Sampled once per second, only while a sensor-driven effect is active.
 
@@ -119,7 +120,10 @@ pub fn run(shared: Arc<Mutex<SensorData>>, stop: Arc<AtomicBool>) -> Result<(), 
         let mem_load = unsafe { GlobalMemoryStatusEx(&mut mem) }
             .ok()
             .map(|_| mem.dwMemoryLoad as f32);
-        let temp = thermal.as_mut().and_then(|t| unsafe { t.read() });
+        // Prefer the motherboard chip's CPU sensor (via the elevated helper); fall back to ACPI.
+        crate::hwmon::demand();
+        let temp =
+            crate::hwmon::cpu_temperature().or_else(|| thermal.as_mut().and_then(|t| unsafe { t.read() }));
         {
             let mut s = shared.lock().unwrap();
             if cpu.is_some() {

@@ -22,6 +22,25 @@ seconds since boot (not a controlled benchmark of SignalRGB — just what it was
 The UI process is not included above (it is closed when not in use); its numbers will be added
 when the UI lands.
 
+## Elevated helper (RAM lighting + motherboard sensors)
+
+Measured 2026-12-06 with 9 real devices including 4 Crucial Ballistix sticks; CPU time from
+`Get-Process` over 30 s, UI closed.
+
+| Case | Service | Helper (`embersync-smbus`) |
+|---|---|---|
+| Static colour, sensors not polled | **0.000 s** | **0.000 s** |
+| Animated wave, RAM at 30 fps (before the fix) | 0.9 s (3 %) | **19.5 s (65 % of one core)** |
+| Animated wave, RAM capped at 10 fps + unchanged planes skipped | 0.19 s (0.6 %) | **5.1 s (17 % of one core)** |
+
+Why: every RAM frame is 6 SMBus transactions per stick (~7 ms on the 100 kHz bus), and PawnIO's
+SMBus module busy-waits for each one, so CPU time follows bus time. Earlier measurements covered
+only the service process and missed this. Next step: a user-selectable RAM refresh
+(smooth / eco / static), see the roadmap.
+
+Sensor polling (fans + temperatures, ~70 register reads every 2 s) runs only while the UI is open
+or a temperature effect is active; with the UI closed the helper is idle (first row).
+
 ## Findings that changed the design
 
 1. **Serialized device I/O capped the frame rate.** Measured per-device `set_colors` latency:

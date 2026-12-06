@@ -87,7 +87,18 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 | Manufacturer | Model | Status | Notes |
 |---|---|---|---|
 | Razer, SteelSeries, Corsair | RGB mousepads | 🔜 Planned | HID; usually simple zone protocols. |
-| NZXT, Corsair, Lian Li, Cooler Master, DeepCool, Arctic | Fan/RGB hubs, AIOs | 🔜 Planned | USB HID hubs are feasible; fan *speed* control on motherboards needs a kernel driver (SuperIO) and is out of scope. |
+| NZXT, Corsair, Lian Li, Cooler Master, DeepCool, Arctic | Fan/RGB hubs, AIOs | 🔜 Planned | USB HID hubs are feasible. |
+
+## Fans and temperatures (motherboard monitoring)
+
+Read-only, through the same elevated helper and signed PawnIO driver as RAM lighting (module
+`LpcIO.bin` from the same checksum-pinned release). **No fan control yet**: a write allow-list
+(`superio::Guarded`) permits only the standard read sequence.
+
+| Chip | Boards | Status | Notes |
+|---|---|---|---|
+| Nuvoton NCT6798D (ID 0xD42B) | ASUS AM4 (dev PC); common on ASUS/ASRock/MSI B550, X570, Z490, Z590 | ✅ Verified (read-only) | Fan RPM checked against two independent register maps (count registers 0x4B0… and direct registers 0x4C0… agree within 1 rpm). Temperatures shown: CPU (PECI), motherboard (SYSTIN), CPU socket (CPUTIN). AUX inputs are hidden because their wiring differs per board (unconnected ones read e.g. 88 °C or −61 °C). |
+| Other Nuvoton NCT67xx, ITE IT86xx/IT87xx, Fintek | most other boards | 🔜 Planned | The helper logs the chip ID; nothing is read until the chip is mapped and tested. |
 
 ## Simulated devices
 

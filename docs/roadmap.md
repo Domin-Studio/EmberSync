@@ -15,13 +15,14 @@ start it and everything is just there.
 | Lighting engine | 14 effects, synchronised canvas, per-device/zone overrides, ~30 fps on real hardware, per-device I/O workers |
 | Verified hardware | ASUS Aura USB (onboard + ARGB), Razer Cynosa Lite, SteelSeries Aerox 5 (cable + 2.4 GHz), Arctis Pro Wireless (status/battery), HyperX QuadCast S, **Crucial Ballistix RGB RAM ×4** |
 | Peripheral settings | DPI stages, polling rate, timers, battery, hardware brightness, sidetone/auto-off (partly verified) |
-| RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start |
+| RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start. Animated RAM capped at 10 fps (busy-wait cost, see performance.md) |
+| Fans & temperatures | **Read-only monitoring** of the NCT6798D (CPU/motherboard/socket temperature, every fan header) on the Home page; CPU temperature also feeds temperature effects. No fan control yet |
 | Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, 3 examples + **14 official effects** ready to publish, permission review, atomic install/update |
 | Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), 8 official marketplace themes ready to publish, live editor, contrast validation, 15 s safety revert |
 | Marketplace | GitHub-only, live catalogue repo (`EmberSync-Marketplace`), verified downloads — **empty so far** |
 | UI | Polished dashboard, effect gallery with live previews, device pages, top bar; some pages still in the older style |
 | Quality | 115+ automated tests, CI green (fmt, clippy `-D warnings`, tests, release build, WASM plugins) |
-| Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge |
+| Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge, fan control |
 
 ---
 
@@ -32,7 +33,7 @@ start it and everything is just there.
 | 1 | **One-click installer** (per-user, no admin: copies to `%LOCALAPPDATA%\Programs\EmberSync`, Start-menu entry, start-with-Windows on, launches the app) | "Start the app and everything is there" needs a real install, not a build folder | M |
 | 2 | **Move from the test config to the real one** and run EmberSync as the daily driver for a week | Real-world bugs only show up in daily use | S |
 | 3 | **24-hour soak test** (`embersync-ctl stats 86400`) — memory trend, handle count, device reconnects | Prove "no leaks, safe to run forever" | S |
-| 4 | **RAM: batch frames** — one helper call for all 4 sticks instead of 4 (today ≈27 ms total per frame) | Smooth animated effects on RAM | S |
+| 4 | **RAM refresh setting** (Smooth 10 fps / Eco 4 fps / Static only) and one helper call per frame for all sticks. Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
 | 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
 | 6 | **Finish the UI restyle** — Layout, Profiles, Settings, Integrations onto the new kit (cards, toggles, segmented tabs) | Consistent, premium feel everywhere | M |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
@@ -72,7 +73,9 @@ Priority = protocol is documented × we can test it.
 - **Code signing**, so Windows SmartScreen doesn't warn on download — 🟡 needs owner (certificate cost).
 - **Firmware info and update checks** where vendors publish images we may use.
 - **Localisation** (Polish first, since the dev PC runs a Polish Windows), then more languages.
-- **Fan curves / cooling** where it's possible without a SuperIO kernel driver (USB hubs/AIOs).
+- **Fan control and curves** — 🟡 needs owner (it writes to the motherboard's fan controller). Plan: per-fan curves from CPU/board temperature, a hard minimum duty (never below 30 %, never stop the CPU fan), restore the BIOS settings on exit, crash or sleep, and a watchdog that hands control back to the BIOS if EmberSync stops responding. USB fan hubs and AIOs as well.
+- **Sensors without RGB RAM**: today the one-time helper setup is offered when RGB RAM is detected; add an "Enable fan & temperature monitoring" button so every PC can get it.
+- **More monitoring chips**: other Nuvoton NCT67xx and ITE IT86xx/IT87xx (most boards), each verified on real hardware before it is shown.
 - **LCD / screen devices** (AIO screens, keyboard displays).
 - **Marketplace growth**: featured picks, a "verified creator" program, preview GIFs.
 
@@ -110,10 +113,11 @@ Priority = protocol is documented × we can test it.
 ## 7. Decisions needed from the owner 🟡
 
 1. Merge PR #1 into `main`.
-2. Allow publishing GitHub Releases (example plugins now; app releases later).
+2. Allow publishing GitHub Releases (14 official plugins + 8 themes are packaged and ready; app releases later).
 3. Code-signing certificate: yes/no, and when.
 4. Which hardware to buy or borrow for the next device families (one Logitech mouse and one Corsair device would unlock the most users).
 5. Licence for reusing Ember Player's D3D11 renderer (Ember Player is GPL-3.0; EmberSync is MIT/Apache) — only if we go the D3D11 route.
+6. Fan control: allow EmberSync to write fan speeds (with the safety plan in §4), or keep monitoring only.
 
 ## 8. How we'll know it's working
 

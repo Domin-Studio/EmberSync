@@ -456,6 +456,10 @@ pub fn on_done(app: &mut App, done: Done) {
             app.market.images.insert(url, r);
         }
         Done::RamSetup(r) => crate::pages::integrations::ram_setup_downloaded(app, r),
+        Done::SensorModules(r) => match r {
+            Ok(()) => tracing::info!("sensor module ready"),
+            Err(e) => tracing::warn!(error = %e, "could not fetch the sensor module"),
+        },
     }
 }
 

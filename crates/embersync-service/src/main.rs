@@ -61,7 +61,13 @@ fn engine_thread(
         tracing::warn!("{w}");
     }
     engine.scan();
-    if ram_lighting {
+    embersync_engine::hwmon::spawn();
+    // The helper serves RAM lighting and (read-only) motherboard sensors once set up.
+    let sensors_ready = paths::data_dir()
+        .join("pawnio")
+        .join(embersync_hw::pawnio::LPC_MODULE)
+        .is_file();
+    if ram_lighting || sensors_ready {
         start_ram_helper(tx.clone());
     }
     let cfg_path = paths::service_config();

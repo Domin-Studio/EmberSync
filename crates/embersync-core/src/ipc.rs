@@ -189,6 +189,31 @@ pub struct ServiceState {
     pub plugins: Vec<PluginSummary>,
     pub stats: EngineStats,
     pub warnings: Vec<String>,
+    /// Motherboard fans and temperatures (read-only), when the elevated helper provides them.
+    #[serde(default)]
+    pub hw_sensors: Option<HwSensors>,
+}
+
+/// Motherboard monitoring read by the elevated helper. Read-only: EmberSync never controls fans.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct HwSensors {
+    pub chip: String,
+    pub fans: Vec<FanReading>,
+    pub temps: Vec<TempReading>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct FanReading {
+    /// Chip pin name, e.g. `CPUFAN`.
+    pub name: String,
+    /// `Some(0)` = stopped or nothing connected; `None` = no valid reading.
+    pub rpm: Option<u32>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct TempReading {
+    pub name: String,
+    pub celsius: f32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -345,13 +370,19 @@ pub mod smbus {
     #[serde(tag = "op", rename_all = "snake_case")]
     pub enum Request {
         List,
-        SetColors { addr: u8, colors: Vec<Rgb> },
+        SetColors {
+            addr: u8,
+            colors: Vec<Rgb>,
+        },
+        /// Read motherboard fans and temperatures once.
+        Sensors,
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "kind", rename_all = "snake_case")]
     pub enum Response {
         Sticks { sticks: Vec<Stick> },
+        Sensors { sensors: super::HwSensors },
         Ok,
         Error { message: String },
     }

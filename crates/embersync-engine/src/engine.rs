@@ -652,6 +652,7 @@ impl Engine {
                 active_inputs: self.inputs.active(),
             },
             warnings: self.warnings.clone(),
+            hw_sensors: crate::hwmon::latest(),
         }
     }
 
@@ -695,9 +696,12 @@ impl Engine {
                 service_version: embersync_core::APP_VERSION.into(),
                 protocol: PROTOCOL_VERSION,
             },
-            Request::GetState => Response::State {
-                state: Box::new(self.state()),
-            },
+            Request::GetState => {
+                crate::hwmon::demand(); // the UI is open: keep fan/temperature readings fresh
+                Response::State {
+                    state: Box::new(self.state()),
+                }
+            }
             Request::GetFrame => Response::Frame {
                 frame: self.snapshot(),
             },

@@ -285,3 +285,78 @@ pub const INSTALLER_URL: &str =
 pub const INSTALLER_SHA256: &str = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
 /// Scheduled task that starts the RAM helper with highest privileges at logon (and on demand).
 pub const HELPER_TASK: &str = r"EmberSync\RAM helper";
+
+/// PawnIO's signed `LpcIO` module, from the same pinned modules release.
+pub const LPC_MODULE: &str = "LpcIO.bin";
+
+/// Super I/O access over PawnIO + `LpcIO` (used read-only, see [`crate::superio`]).
+pub struct PawnIoLpc {
+    io: PawnIo,
+    mutex: isize,
+}
+
+impl PawnIoLpc {
+    pub fn new(module: &[u8]) -> Result<Self, SmbusError> {
+        let mut io = PawnIo::open()?;
+        io.load(module)?;
+        // Shared with LibreHardwareMonitor, FanControl, HWiNFO etc. so we never interleave.
+        let name = wide(r"Global\Access_ISABUS.HTP.Method");
+        let mutex = unsafe { CreateMutexW(std::ptr::null(), 0, name.as_ptr()) };
+        Ok(Self { io, mutex })
+    }
+}
+
+impl Drop for PawnIoLpc {
+    fn drop(&mut self) {
+        if self.mutex != 0 {
+            unsafe {
+                CloseHandle(self.mutex);
+            }
+        }
+    }
+}
+
+impl crate::superio::IsaBus for PawnIoLpc {
+    fn select_slot(&mut self, slot: u8) -> Result<(), SmbusError> {
+        self.io
+            .execute("ioctl_select_slot", &[slot as u64], 0)
+            .map(|_| ())
+    }
+    fn find_bars(&mut self) -> Result<(), SmbusError> {
+        self.io.execute("ioctl_find_bars", &[], 0).map(|_| ())
+    }
+    fn port_in(&mut self, port: u16) -> Result<u8, SmbusError> {
+        Ok(self.io.execute("ioctl_pio_inb", &[port as u64], 1)?[0] as u8)
+    }
+    fn port_out(&mut self, port: u16, value: u8) -> Result<(), SmbusError> {
+        self.io
+            .execute("ioctl_pio_outb", &[port as u64, value as u64], 0)
+            .map(|_| ())
+    }
+    fn sio_in(&mut self, reg: u8) -> Result<u8, SmbusError> {
+        Ok(self.io.execute("ioctl_superio_inb", &[reg as u64], 1)?[0] as u8)
+    }
+    fn sio_out(&mut self, reg: u8, value: u8) -> Result<(), SmbusError> {
+        self.io
+            .execute("ioctl_superio_outb", &[reg as u64, value as u64], 0)
+            .map(|_| ())
+    }
+    fn lock(&mut self) -> Result<(), SmbusError> {
+        if self.mutex != 0 {
+            let w = unsafe { WaitForSingleObject(self.mutex, 250) };
+            if w != WAIT_OBJECT_0 && w != WAIT_ABANDONED {
+                return Err(SmbusError::Driver(
+                    "ISA bus is busy (another monitoring tool holds it)".into(),
+                ));
+            }
+        }
+        Ok(())
+    }
+    fn unlock(&mut self) {
+        if self.mutex != 0 {
+            unsafe {
+                ReleaseMutex(self.mutex);
+            }
+        }
+    }
+}

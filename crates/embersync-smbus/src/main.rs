@@ -1,13 +1,15 @@
-//! `embersync-smbus.exe` — elevated helper for RAM lighting.
+//! `embersync-smbus.exe` — elevated helper for RAM lighting and motherboard sensors.
 //!
-//! Started by the EmberSync UI with administrator rights (UAC prompt) only when the user turns on
-//! RAM lighting. It:
+//! Set up once by the EmberSync UI with administrator rights (one UAC prompt), then started at
+//! logon by a scheduled task. It:
 //! 1. opens the signed PawnIO driver and loads the official `SmbusPIIX4` module (PawnIO verifies
 //!    the module's signature in the kernel);
 //! 2. identifies Crucial Ballistix controllers with reads only, then confirms them;
 //! 3. serves a tiny pipe protocol (`List`, `SetColors` for identified sticks only) to the normal,
 //!    unprivileged EmberSync service. Raw SMBus access is never exposed;
-//! 4. exits by itself when the EmberSync service is no longer running.
+//! 4. reads motherboard fan speeds and temperatures through PawnIO's `LpcIO` module, read-only
+//!    (see `embersync_hw::superio`), and serves them as `Sensors`;
+//! 5. exits by itself when the EmberSync service is no longer running.
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 #[cfg(windows)]
@@ -18,18 +20,19 @@ mod imp {
     use embersync_core::paths;
     use embersync_hw::Driver;
     use embersync_hw::drivers::crucial::{CrucialStick, confirm, identify};
-    use embersync_hw::pawnio::{PawnIoSmbus, SMBUS_MODULE};
+    use embersync_hw::pawnio::{LPC_MODULE, PawnIoLpc, PawnIoSmbus, SMBUS_MODULE};
     use embersync_hw::smbus::GuardedSmbus;
+    use embersync_hw::superio::{self, Chip, Guarded};
     use std::collections::BTreeMap;
     use std::os::windows::io::FromRawHandle;
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
-    use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HANDLE, HLOCAL, LocalFree};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HLOCAL, LocalFree};
     use windows::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
     use windows::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
-    use windows::Win32::Storage::FileSystem::PIPE_ACCESS_DUPLEX;
+    use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX};
     use windows::Win32::System::Pipes::*;
     use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
     use windows::core::{HSTRING, w};
@@ -55,6 +58,16 @@ mod imp {
     }
 
     pub fn main() {
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(h) = args
+            .iter()
+            .position(|a| a == "--home")
+            .and_then(|i| args.get(i + 1))
+        {
+            // SAFETY: single-threaded at this point.
+            unsafe { std::env::set_var("EMBERSYNC_HOME", h) };
+        }
+        // After `--home`, so the log lands next to the service's logs.
         let log_dir = paths::logs_dir();
         let _ = std::fs::create_dir_all(&log_dir);
         if let Ok(f) = std::fs::OpenOptions::new()
@@ -67,15 +80,6 @@ mod imp {
                 .with_writer(std::sync::Mutex::new(f))
                 .init();
         }
-        let args: Vec<String> = std::env::args().collect();
-        if let Some(h) = args
-            .iter()
-            .position(|a| a == "--home")
-            .and_then(|i| args.get(i + 1))
-        {
-            // SAFETY: single-threaded at this point.
-            unsafe { std::env::set_var("EMBERSYNC_HOME", h) };
-        }
         if let Some(i) = args.iter().position(|a| a == "--setup") {
             match setup(args.get(i + 1).map(String::as_str)) {
                 Ok(()) => tracing::info!("one-time RAM lighting setup complete"),
@@ -85,44 +89,19 @@ mod imp {
                 }
             }
         }
-        let module_path = paths::data_dir().join("pawnio").join(SMBUS_MODULE);
-        let module = match std::fs::read(&module_path) {
-            Ok(m) => m,
-            Err(e) => {
-                tracing::error!(path = %module_path.display(), error = %e, "SMBus module missing");
-                return;
-            }
-        };
-        let bus = match PawnIoSmbus::new(&module) {
-            Ok(b) => b,
-            Err(e) => {
-                tracing::error!(error = %e, "PawnIO unavailable");
-                return;
-            }
-        };
-        let mut guarded = GuardedSmbus::new(bus);
-        let found = identify(&mut guarded);
-        tracing::info!(?found, "addresses with the Micron signature (read-only check)");
-        let mut sticks_info = Vec::new();
-        let shared = Arc::new(Mutex::new(guarded));
-        let mut sticks: BTreeMap<u8, CrucialStick<Bus>> = BTreeMap::new();
-        for (slot, addr) in found.into_iter().enumerate() {
-            let confirmed = confirm(&mut shared.lock().unwrap(), addr);
-            match confirmed {
-                Ok(version) => {
-                    tracing::info!(addr, %version, "Crucial Ballistix controller confirmed");
-                    sticks_info.push(Stick {
-                        addr,
-                        version: version.clone(),
-                    });
-                    sticks.insert(
-                        addr,
-                        CrucialStick::new(shared.clone(), addr, slot, version, SupportLevel::Experimental),
-                    );
-                }
-                Err(e) => tracing::warn!(addr, error = %e, "not confirmed; left untouched"),
-            }
+        let pawnio_dir = paths::data_dir().join("pawnio");
+        let ram = open_ram(&pawnio_dir.join(SMBUS_MODULE));
+        let sensors = open_sensors(&pawnio_dir.join(LPC_MODULE));
+        if ram.is_none() && sensors.is_err() {
+            tracing::error!("neither RAM lighting nor sensors are available; exiting");
+            return;
         }
+        let (info, sticks) = ram.unwrap_or_default();
+        let state = Arc::new(State {
+            info,
+            sticks: Mutex::new(sticks),
+            sensors: Mutex::new(sensors),
+        });
 
         // Exit when EmberSync is gone (checked every 10 s; no other activity while idle).
         std::thread::spawn(|| {
@@ -155,13 +134,20 @@ mod imp {
             bInheritHandle: false.into(),
         };
         let name = HSTRING::from(embersync_core::ipc::smbus::pipe_name());
+        let mut first = true;
         loop {
+            // The first instance must be ours (refuse if another process already created the name).
+            let flags = if first {
+                PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE
+            } else {
+                PIPE_ACCESS_DUPLEX
+            };
             let h = unsafe {
                 CreateNamedPipeW(
                     &name,
-                    PIPE_ACCESS_DUPLEX,
+                    flags,
                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                    1,
+                    MAX_CLIENTS,
                     4096,
                     4096,
                     0,
@@ -169,7 +155,11 @@ mod imp {
                 )
             };
             if h.is_invalid() {
-                tracing::error!("CreateNamedPipe failed");
+                if first {
+                    tracing::error!("the helper pipe already exists (another instance?); exiting");
+                    return;
+                }
+                tracing::warn!("all helper connections busy");
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
@@ -181,7 +171,11 @@ mod imp {
                 }
                 continue;
             }
-            serve(HANDLE(h.0), &sticks_info, &mut sticks);
+            first = false;
+            // SAFETY: we own the connected pipe handle; File closes it on drop.
+            let pipe = unsafe { std::fs::File::from_raw_handle(h.0) };
+            let state = state.clone();
+            std::thread::spawn(move || serve(pipe, &state));
         }
         #[allow(unreachable_code)]
         unsafe {
@@ -261,9 +255,83 @@ mod imp {
         Ok(())
     }
 
-    fn serve(h: HANDLE, info: &[Stick], sticks: &mut BTreeMap<u8, CrucialStick<Bus>>) {
-        // SAFETY: we own the connected pipe handle; File closes it on drop.
-        let mut pipe = unsafe { std::fs::File::from_raw_handle(h.0) };
+    /// Concurrent clients: the RAM lighting connection plus sensor polling (and a spare).
+    const MAX_CLIENTS: u32 = 4;
+
+    const NOT_DOWNLOADED: &str = "sensor module not downloaded yet";
+
+    type Sensors = Result<(Guarded<PawnIoLpc>, Chip), String>;
+
+    struct State {
+        info: Vec<Stick>,
+        sticks: Mutex<BTreeMap<u8, CrucialStick<Bus>>>,
+        sensors: Mutex<Sensors>,
+    }
+
+    /// Open the SMBus, identify and confirm Crucial Ballistix sticks. `None` if PawnIO/module missing.
+    fn open_ram(module_path: &std::path::Path) -> Option<(Vec<Stick>, BTreeMap<u8, CrucialStick<Bus>>)> {
+        let module = std::fs::read(module_path)
+            .map_err(|e| tracing::warn!(path = %module_path.display(), error = %e, "SMBus module missing"))
+            .ok()?;
+        let bus = PawnIoSmbus::new(&module)
+            .map_err(|e| tracing::warn!(error = %e, "SMBus unavailable"))
+            .ok()?;
+        let mut guarded = GuardedSmbus::new(bus);
+        let found = identify(&mut guarded);
+        tracing::info!(?found, "addresses with the Micron signature (read-only check)");
+        let mut info = Vec::new();
+        let shared = Arc::new(Mutex::new(guarded));
+        let mut sticks = BTreeMap::new();
+        for (slot, addr) in found.into_iter().enumerate() {
+            let confirmed = confirm(&mut shared.lock().unwrap(), addr);
+            match confirmed {
+                Ok(version) => {
+                    tracing::info!(addr, %version, "Crucial Ballistix controller confirmed");
+                    info.push(Stick {
+                        addr,
+                        version: version.clone(),
+                    });
+                    sticks.insert(
+                        addr,
+                        CrucialStick::new(shared.clone(), addr, slot, version, SupportLevel::Experimental),
+                    );
+                }
+                Err(e) => tracing::warn!(addr, error = %e, "not confirmed; left untouched"),
+            }
+        }
+        Some((info, sticks))
+    }
+
+    /// Open the Super I/O chip for read-only monitoring; the error explains why it isn't available.
+    fn open_sensors(module_path: &std::path::Path) -> Sensors {
+        let module = std::fs::read(module_path).map_err(|_| NOT_DOWNLOADED.to_string())?;
+        let bus = PawnIoLpc::new(&module).map_err(|e| e.to_string())?;
+        let mut g = Guarded::new(bus);
+        let chip = superio::detect(&mut g).map_err(|e| {
+            tracing::warn!(error = %e, "motherboard sensors unavailable");
+            e.to_string()
+        })?;
+        tracing::info!(
+            chip = chip.name,
+            id = format!("0x{:04X}", chip.id),
+            base = format!("0x{:04X}", chip.base),
+            "Super I/O found"
+        );
+        match superio::read(&mut g, &chip) {
+            Ok(s) => tracing::info!(?s, "first sensor reading"),
+            Err(e) => tracing::warn!(error = %e, "first sensor reading failed"),
+        }
+        if let Ok(raw) = superio::temperature_registers(&mut g) {
+            let raw: Vec<String> = raw.iter().map(|(r, v)| format!("{r:03X}={v:02X}")).collect();
+            tracing::info!(raw = raw.join(" "), "temperature registers");
+        }
+        if let Ok(direct) = superio::direct_rpm_registers(&mut g) {
+            tracing::info!(?direct, "cross-check: direct RPM registers 0x4C0..");
+        }
+        Ok((g, chip))
+    }
+
+    fn serve(mut pipe: std::fs::File, state: &State) {
         loop {
             let req: Request = match read_frame(&mut pipe) {
                 Ok(r) => r,
@@ -271,9 +339,9 @@ mod imp {
             };
             let resp = match req {
                 Request::List => Response::Sticks {
-                    sticks: info.to_vec(),
+                    sticks: state.info.clone(),
                 },
-                Request::SetColors { addr, colors } => match sticks.get_mut(&addr) {
+                Request::SetColors { addr, colors } => match state.sticks.lock().unwrap().get_mut(&addr) {
                     Some(s) => match s.set_colors(&colors) {
                         Ok(()) => Response::Ok,
                         Err(e) => Response::Error {
@@ -282,6 +350,31 @@ mod imp {
                     },
                     None => Response::Error {
                         message: format!("0x{addr:02X} is not an identified RAM controller"),
+                    },
+                },
+                Request::Sensors => match &mut *state.sensors.lock().unwrap() {
+                    // The UI fetches the module in the background; pick it up once it arrives.
+                    s @ Err(_) if s.as_ref().err().is_some_and(|m| m == NOT_DOWNLOADED) => {
+                        *s = open_sensors(&paths::data_dir().join("pawnio").join(LPC_MODULE));
+                        match s {
+                            Ok((g, chip)) => superio::read(g, chip)
+                                .map(|sensors| Response::Sensors { sensors })
+                                .unwrap_or_else(|e| Response::Error {
+                                    message: e.to_string(),
+                                }),
+                            Err(message) => Response::Error {
+                                message: message.clone(),
+                            },
+                        }
+                    }
+                    Ok((g, chip)) => match superio::read(g, chip) {
+                        Ok(sensors) => Response::Sensors { sensors },
+                        Err(e) => Response::Error {
+                            message: e.to_string(),
+                        },
+                    },
+                    Err(message) => Response::Error {
+                        message: message.clone(),
                     },
                 },
             };

@@ -34,6 +34,11 @@ pub trait Driver: Send {
     /// Push LED colours. `colors.len() == info().led_count()`, zones in declaration order.
     fn set_colors(&mut self, colors: &[Rgb]) -> Result<(), HwError>;
 
+    /// Minimum time between colour frames for devices on slow buses. `None` = as fast as frames come.
+    fn min_frame_interval(&self) -> Option<Duration> {
+        None
+    }
+
     /// Some devices revert to their own effect if not refreshed. `None` = state persists.
     fn keepalive(&self) -> Option<Duration> {
         None

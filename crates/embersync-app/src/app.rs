@@ -336,6 +336,13 @@ impl App {
             {
                 pages::integrations::begin_ram_setup(self);
             }
+            // Set up before fan/temperature support existed: fetch the extra verified module (no prompt).
+            let pawnio = embersync_core::paths::data_dir().join("pawnio");
+            if pawnio.join(embersync_hw::pawnio::SMBUS_MODULE).is_file()
+                && !pawnio.join(embersync_hw::pawnio::LPC_MODULE).is_file()
+            {
+                self.tasks().run(crate::tasks::Job::SensorModules);
+            }
         }
         if matches!(self.page, Page::Home | Page::Layout)
             && self

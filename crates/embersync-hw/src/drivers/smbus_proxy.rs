@@ -9,6 +9,9 @@ use embersync_core::ipc::smbus::{Request, Response, Stick, pipe_name};
 use embersync_core::ipc::{read_frame, write_frame};
 use std::sync::{Arc, Mutex};
 
+/// Minimum time between RAM colour frames.
+pub const RAM_FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+
 pub type HelperConn = Arc<Mutex<std::fs::File>>;
 
 /// Connect to the helper and list its sticks. `None` if the helper isn't running.
@@ -22,6 +25,26 @@ pub fn connect() -> Option<(HelperConn, Vec<Stick>)> {
     match read_frame(&mut pipe).ok()? {
         Response::Sticks { sticks } => Some((Arc::new(Mutex::new(pipe)), sticks)),
         _ => None,
+    }
+}
+
+/// Open a separate helper connection for motherboard sensor reads. `None` if it isn't running.
+pub fn connect_sensors() -> Option<std::fs::File> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(pipe_name())
+        .ok()
+}
+
+/// Ask the helper for one fan/temperature reading. `Err` carries the helper's explanation;
+/// `Err("")` means the connection is gone.
+pub fn read_sensors(pipe: &mut std::fs::File) -> Result<embersync_core::ipc::HwSensors, String> {
+    write_frame(pipe, &Request::Sensors).map_err(|_| String::new())?;
+    match read_frame(pipe).map_err(|_| String::new())? {
+        Response::Sensors { sensors } => Ok(sensors),
+        Response::Error { message } => Err(message),
+        _ => Err("unexpected helper response".into()),
     }
 }
 
@@ -63,6 +86,11 @@ impl Driver for RamStick {
     fn info(&self) -> &DeviceInfo {
         &self.info
     }
+    /// Each frame costs ~7 ms of SMBus time per stick, which the driver spends busy-waiting.
+    /// 10 fps keeps animated effects smooth on 8 diffused LEDs at a fraction of the CPU.
+    fn min_frame_interval(&self) -> Option<std::time::Duration> {
+        Some(RAM_FRAME_INTERVAL)
+    }
     fn hw_key(&self) -> &str {
         &self.key
     }
@@ -83,7 +111,7 @@ impl Driver for RamStick {
         match read_frame(&mut *pipe).map_err(gone)? {
             Response::Ok => Ok(()),
             Response::Error { message } => Err(HwError::Protocol(message)),
-            Response::Sticks { .. } => Err(HwError::Protocol("unexpected helper response".into())),
+            _ => Err(HwError::Protocol("unexpected helper response".into())),
         }
     }
 }
