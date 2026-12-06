@@ -35,7 +35,7 @@ start it and everything is just there.
 | 3 | **24-hour soak test** (`embersync-ctl stats 86400`) — memory trend, handle count, device reconnects | Prove "no leaks, safe to run forever" | S |
 | 4 | **RAM refresh setting** (Smooth 10 fps / Eco 4 fps / Static only) and one helper call per frame for all sticks. Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
 | 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
-| 6 | **Finish the UI restyle** — Layout, Profiles, Settings, Integrations onto the new kit (cards, toggles, segmented tabs) | Consistent, premium feel everywhere | M |
+| 6 | **Finish the UI restyle** — Profiles, Settings, Integrations onto the new kit (Layout was rebuilt 2026-12-06: desk canvas, snapping, resize handles, auto-arrange) | Consistent, premium feel everywhere | M |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
 | 8 | **Fan control** (approved 2026-12-06) with the safety plan in §4 | Replace vendor fan tools | M |
 
