@@ -261,6 +261,7 @@ impl Engine {
 
     /// Recompute LED positions and effect layers after any device/layout/effect change.
     fn rebuild(&mut self) {
+        embersync_hw::drivers::smbus_proxy::set_ram_fps(self.cfg.render.ram_fps);
         self.positions.clear();
         let mut local = Vec::new();
         for s in &mut self.slots {

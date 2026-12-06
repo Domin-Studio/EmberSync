@@ -9,8 +9,18 @@ use embersync_core::ipc::smbus::{Request, Response, Stick, pipe_name};
 use embersync_core::ipc::{read_frame, write_frame};
 use std::sync::{Arc, Mutex};
 
-/// Minimum time between RAM colour frames.
-pub const RAM_FRAME_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
+/// RAM refresh rate (frames per second), set from the user's render settings.
+static RAM_FPS: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(10);
+
+/// Set the RAM refresh rate (clamped to 1..=15 fps).
+pub fn set_ram_fps(fps: u8) {
+    RAM_FPS.store(fps.clamp(1, 15), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Minimum time between RAM colour frames at the current setting.
+pub fn ram_frame_interval() -> std::time::Duration {
+    std::time::Duration::from_millis(1000 / RAM_FPS.load(std::sync::atomic::Ordering::Relaxed).max(1) as u64)
+}
 
 pub type HelperConn = Arc<Mutex<std::fs::File>>;
 
@@ -87,9 +97,9 @@ impl Driver for RamStick {
         &self.info
     }
     /// Each frame costs ~7 ms of SMBus time per stick, which the driver spends busy-waiting.
-    /// 10 fps keeps animated effects smooth on 8 diffused LEDs at a fraction of the CPU.
+    /// The default 10 fps keeps animated effects smooth on 8 diffused LEDs at a fraction of the CPU.
     fn min_frame_interval(&self) -> Option<std::time::Duration> {
-        Some(RAM_FRAME_INTERVAL)
+        Some(ram_frame_interval())
     }
     fn hw_key(&self) -> &str {
         &self.key

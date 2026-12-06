@@ -118,6 +118,8 @@ pub struct RenderSettings {
     pub max_fps: u8,
     /// Dim lighting to off while the workstation is locked.
     pub off_when_locked: bool,
+    /// Refresh rate for RAM lighting (each frame costs SMBus time the driver busy-waits on).
+    pub ram_fps: u8,
 }
 
 impl Default for RenderSettings {
@@ -125,6 +127,7 @@ impl Default for RenderSettings {
         Self {
             max_fps: 30,
             off_when_locked: false,
+            ram_fps: 10,
         }
     }
 }
@@ -213,6 +216,10 @@ impl ServiceConfig {
         if !self.profiles.iter().any(|p| p.id == self.active_profile) {
             self.active_profile = self.profiles[0].id.clone();
             fixes.push("active profile missing: switched to first profile".into());
+        }
+        if !(1..=15).contains(&self.render.ram_fps) {
+            self.render.ram_fps = self.render.ram_fps.clamp(1, 15);
+            fixes.push("ram_fps clamped to 1..=15".into());
         }
         if !(1..=60).contains(&self.render.max_fps) {
             self.render.max_fps = self.render.max_fps.clamp(1, 60);

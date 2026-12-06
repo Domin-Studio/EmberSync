@@ -1,4 +1,5 @@
 use crate::app::{App, Page};
+use crate::kit;
 use crate::widgets;
 use eframe::egui::{self, RichText};
 use egui_phosphor::regular as icon;
@@ -90,7 +91,9 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(kit::h("Memory (RAM) lighting", 17.0, col.text));
-                    widgets::badge(ui, "Experimental", col.warning);
+                    if !detected.is_empty() {
+                        widgets::badge(ui, "Verified on hardware", col.accent);
+                    }
                 });
                 let sub = if detected.is_empty() {
                     "No supported RGB memory detected (Crucial Ballistix RGB is supported)".to_string()
@@ -139,80 +142,131 @@ fn ram_card(app: &mut App, ui: &mut egui::Ui, st: &embersync_core::ipc::ServiceS
     ui.add_space(10.0);
 }
 
+/// One reactive input as a tile: what it does, whether it's running, and a one-click effect.
+#[allow(clippy::too_many_arguments)]
+fn input_tile(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    col: &crate::style::Colors,
+    st: &embersync_core::ipc::ServiceState,
+    glyph: &str,
+    title: &str,
+    what: &str,
+    effect: &str,
+    input: &str,
+) {
+    let running = st.stats.active_inputs.iter().any(|i| i.contains(input));
+    kit::card_frame(col, running).inner_margin(16.0).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.set_min_height(176.0);
+        // Columns justify text by default; keep it left-aligned like everywhere else.
+        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+            ui.horizontal(|ui| {
+                kit::icon_tile(ui, col, glyph, 40.0, col.accent);
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(title).font(kit::semibold(15.0)).color(col.text));
+                    if running {
+                        kit::status(ui, col, col.success, "Running now");
+                    } else {
+                        kit::status(ui, col, col.muted, "Idle — uses nothing");
+                    }
+                });
+            });
+            ui.add_space(8.0);
+            ui.label(RichText::new(what).size(12.5).color(col.muted));
+            ui.add_space(8.0);
+            let active = st.lighting.base.effect == effect;
+            if active {
+                kit::chip(ui, col, &format!("{}  In use", icon::CHECK), true);
+            } else if kit::primary(ui, col, &format!("{}  Use this effect", icon::SPARKLE)).clicked() {
+                let mut l = st.lighting.clone();
+                l.base = EffectSpec::new(effect);
+                app.send(Request::SetLighting { lighting: l });
+                app.page = Page::Effects;
+                app.refresh_effects();
+            }
+        });
+    });
+}
+
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let col = app.colors.clone();
     let Some(st) = app.state.clone() else { return };
-    widgets::page_title(
-        ui,
-        &col,
-        "Integrations",
-        "Reactive inputs and network lighting. Inputs run only while an effect uses them.",
+    ui.label(
+        RichText::new("Hardware access, reactive inputs and network lighting. Inputs only run while an effect uses them.")
+            .color(col.muted),
     );
-    let active = st.stats.active_inputs.join(", ");
+    ui.add_space(10.0);
     egui::ScrollArea::vertical().show(ui, |ui| {
         ram_card(app, ui, &st);
-        let use_effect = |app: &mut App, ui: &mut egui::Ui, title: &str, ic: &str, what: &str, effect: &str, input: &str| {
-            widgets::card(ui, &col, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(ic).size(22.0).color(col.accent));
-                    ui.label(RichText::new(title).size(17.0).strong().color(col.text));
-                    if active.contains(input) {
-                        widgets::badge(ui, "Running", col.success);
-                    } else {
-                        widgets::badge(ui, "Off", col.muted);
-                    }
-                });
-                ui.label(RichText::new(what).color(col.muted));
-                if ui.button("Use this effect").clicked() {
-                    let mut l = st.lighting.clone();
-                    l.base = EffectSpec::new(effect);
-                    app.send(Request::SetLighting { lighting: l });
-                    app.page = Page::Effects;
-                    app.refresh_effects();
-                }
-            });
-            ui.add_space(8.0);
+        ui.add_space(4.0);
+        kit::overline(ui, &col, "Reactive inputs");
+        ui.add_space(4.0);
+        let temp_help = if st.hw_sensors.as_ref().is_some_and(|s| !s.temps.is_empty()) {
+            "Colour follows CPU load, memory use or the CPU temperature, read from your motherboard's monitoring chip (read-only)."
+        } else {
+            "Colour follows CPU load, memory use or temperature. Real CPU temperatures come from the motherboard chip once the hardware helper is set up."
         };
-        use_effect(app, ui, "Audio visualiser", icon::WAVEFORM,
-            "Reacts to what you hear (system output, WASAPI loopback). Nothing is recorded; the microphone is never used.",
-            "builtin:audio_spectrum", "audio");
-        use_effect(app, ui, "Screen ambience", icon::MONITOR,
-            "Devices take the colours of the matching area of your main screen. The capture is downscaled on the GPU (~64 px wide) to keep CPU use low.",
-            "builtin:screen_ambience", "screen");
-        use_effect(app, ui, "Temperature & load", icon::THERMOMETER,
-            "Colour follows CPU load, memory use or the ACPI thermal-zone temperature. Per-core CPU temperatures need a kernel driver, which EmberSync does not install; many desktops report no thermal zone.",
-            "builtin:sensor", "sensors");
+        ui.columns(3, |c| {
+            input_tile(app, &mut c[0], &col, &st, icon::WAVEFORM, "Audio visualiser",
+                "Reacts to what you hear (system output). Nothing is recorded and the microphone is never used.",
+                "builtin:audio_spectrum", "audio");
+            input_tile(app, &mut c[1], &col, &st, icon::MONITOR, "Screen ambience",
+                "Devices take the colours of the matching area of your screen, from a tiny ~64 px capture.",
+                "builtin:screen_ambience", "screen");
+            input_tile(app, &mut c[2], &col, &st, icon::THERMOMETER, "Temperature & load", temp_help, "builtin:sensor", "sensors");
+        });
+        ui.add_space(12.0);
 
-        widgets::card(ui, &col, |ui| {
+        kit::card_frame(&col, false).inner_margin(18.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new(icon::WIFI_HIGH).size(22.0).color(col.accent));
-                ui.label(RichText::new("Network LED controllers (WLED / DDP)").size(17.0).strong().color(col.text));
-                widgets::badge(ui, "Experimental", col.warning);
+                kit::icon_tile(ui, &col, icon::WIFI_HIGH, 40.0, col.accent);
+                ui.vertical(|ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Network LED controllers").font(kit::semibold(15.0)).color(col.text));
+                        widgets::badge(ui, "Experimental", col.warning);
+                    });
+                    ui.label(
+                        RichText::new("WLED and other DDP receivers on your local network (UDP 4048). Not yet tested with a physical controller.")
+                            .size(12.5)
+                            .color(col.muted),
+                    );
+                });
             });
-            ui.label(RichText::new("Sends colours over your local network (UDP 4048). Not yet tested with a physical WLED controller.").color(col.muted));
+            ui.add_space(10.0);
             let mut devices = st.network_devices.clone();
             let mut changed = false;
             let mut remove = None;
             for (i, d) in devices.iter().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(format!("{} — {} ({} LEDs)", d.name, d.address, d.led_count));
-                    if ui.small_button(icon::TRASH).clicked() {
-                        remove = Some(i);
-                    }
+                egui::Frame::new().fill(col.surface_alt).corner_radius(8.0).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new(icon::LIGHTBULB_FILAMENT).color(col.accent));
+                        ui.label(RichText::new(&d.name).font(kit::semibold(13.0)).color(col.text));
+                        ui.label(RichText::new(format!("{} · {} LEDs", d.address, d.led_count)).size(12.0).color(col.muted));
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add(egui::Button::new(RichText::new(icon::TRASH).color(col.muted)).frame(false)).on_hover_text("Remove").clicked() {
+                                remove = Some(i);
+                            }
+                        });
+                    });
                 });
+                ui.add_space(4.0);
             }
             if let Some(i) = remove {
                 devices.remove(i);
                 changed = true;
             }
+            ui.add_space(4.0);
             ui.horizontal(|ui| {
-                ui.add(egui::TextEdit::singleline(&mut app.integrations.name).hint_text("Name").desired_width(120.0));
-                ui.add(egui::TextEdit::singleline(&mut app.integrations.address).hint_text("192.168.1.50").desired_width(140.0));
+                ui.add(egui::TextEdit::singleline(&mut app.integrations.name).hint_text("Name (e.g. Desk strip)").desired_width(170.0));
+                ui.add(egui::TextEdit::singleline(&mut app.integrations.address).hint_text("IP or host, e.g. 192.168.1.50").desired_width(200.0));
                 if app.integrations.leds == 0 {
                     app.integrations.leds = 60;
                 }
                 ui.add(egui::DragValue::new(&mut app.integrations.leds).range(1..=4096).suffix(" LEDs"));
-                if ui.button("Add").clicked() {
+                if kit::ghost(ui, &col, &format!("{}  Add controller", icon::PLUS)).clicked() {
                     let addr = app.integrations.address.trim().to_string();
                     let valid = !addr.is_empty() && addr.len() < 128 && addr.chars().all(|c| c.is_ascii_alphanumeric() || ".:-[]".contains(c));
                     if valid {
@@ -223,6 +277,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                         });
                         changed = true;
                         app.integrations.address.clear();
+                        app.integrations.name.clear();
                     } else {
                         app.toast_err("Enter a host name or IP address");
                     }
@@ -232,12 +287,23 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.send(Request::SetNetworkDevices { devices });
             }
         });
-        ui.add_space(8.0);
-        widgets::card(ui, &col, |ui| {
-            widgets::section(ui, &col, "Planned (not available yet)");
-            ui.label(RichText::new("• Game integrations — starting with games that publish an official state API (e.g. CS2 Game State Integration).").color(col.muted));
-            ui.label(RichText::new("• OpenRGB bridge — drive devices that a running OpenRGB server already controls.").color(col.muted));
-            ui.label(RichText::new("These are listed so you know they're coming; there are no switches for them until they work.").size(11.5).color(col.muted));
+        ui.add_space(12.0);
+
+        kit::card_frame(&col, false).inner_margin(18.0).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            kit::overline(ui, &col, "Coming later");
+            for (glyph, title, what) in [
+                (icon::GAME_CONTROLLER, "Game integrations", "Starting with games that publish an official state API, such as CS2 Game State Integration."),
+                (icon::PLUGS_CONNECTED, "OpenRGB bridge", "Drive devices that a running OpenRGB server already controls."),
+                (icon::FAN, "Fan control", "Fan curves from CPU and board temperatures, with hard safety limits."),
+            ] {
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(glyph).size(16.0).color(col.muted));
+                    ui.label(RichText::new(title).font(kit::semibold(13.0)).color(col.text));
+                    ui.label(RichText::new(what).size(12.0).color(col.muted));
+                });
+            }
         });
     });
 }
