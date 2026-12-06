@@ -1,0 +1,46 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+# Example plugins target wasm32 and are built separately (see plugins/README.md).
+exclude = ["plugins"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Domin-Studio/EmberSync"
+authors = ["Domin Studio"]
+publish = false
+
+[workspace.dependencies]
+embersync-core = { path = "crates/embersync-core" }
+embersync-engine = { path = "crates/embersync-engine" }
+embersync-hw = { path = "crates/embersync-hw" }
+embersync-plugin = { path = "crates/embersync-plugin" }
+embersync-theme = { path = "crates/embersync-theme" }
+embersync-market = { path = "crates/embersync-market" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
+semver = { version = "1", features = ["serde"] }
+sha2 = "0.10"
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+panic = "unwind"
+
+[profile.dev.package."*"]
+opt-level = 2
