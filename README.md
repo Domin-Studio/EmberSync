@@ -31,7 +31,7 @@ Numbers and methodology: [docs/performance.md](docs/performance.md).
 | Devices — experimental | Other Aura USB mainboard PIDs, Aerox 5 variants/dongle, WLED/DDP network strips — implemented from protocol research, **not** physically tested |
 | Plugins | Sandboxed WebAssembly effects (wasmi): permissions, fuel/memory limits, crash isolation, `.emberplugin` packages, atomic install/update/rollback |
 | Themes | Declarative JSON themes with contrast validation, 6 examples |
-| Marketplace | GitHub-hosted catalogues with ETag caching, rate-limit handling, checksum-verified downloads |
+| Marketplace | Plugins and themes as folders in a GitHub repo; merged pull requests appear in the app. ETag caching, rate-limit handling, checksum-verified downloads |
 | UI | Native-looking desktop app: live effect gallery, dashboard, adaptive device pages, drag-to-arrange layout, profiles, marketplace, theme editor |
 | Marketplace | [Domin-Studio/EmberSync-Marketplace](https://github.com/Domin-Studio/EmberSync-Marketplace) — how to make and submit plugins and themes |
 

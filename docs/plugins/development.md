@@ -1,7 +1,7 @@
 # Plugin development
 
 The step-by-step guide (setup, project template, manifest, permissions, testing, packaging,
-publishing and submitting) lives with the catalogue:
+publishing and submitting) lives in the marketplace repository:
 **[EmberSync-Marketplace/plugins/README.md](https://github.com/Domin-Studio/EmberSync-Marketplace/blob/main/plugins/README.md)**.
 
 Reference material in this repository:

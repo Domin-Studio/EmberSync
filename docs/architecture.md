@@ -27,7 +27,7 @@ loaded in the process that has hardware access.
 | `embersync-engine` | Effect trait + built-ins, input providers (audio/screen/sensors), per-device I/O workers, scheduler/device manager | core, hw, windows |
 | `embersync-plugin` | Plugin manifest/permissions/package validation, install/update/rollback, WASM host | core, engine (runtime feature), wasmi, zip |
 | `embersync-theme` | Theme schema, validation, packages, built-ins | core, plugin (package code only) |
-| `embersync-market` | GitHub catalogue client, cache, verified downloads | core, ureq (rustls) |
+| `embersync-market` | GitHub marketplace client (generated index), cache, verified downloads | core, ureq (rustls) |
 | `embersync-service` | Tray, IPC server, OS event hooks, engine thread | core, engine, plugin |
 | `embersync-ctl` | CLI client | core |
 | `embersync` (UI, in progress) | Desktop UI | core, plugin (no runtime), theme, market, egui |
