@@ -1,4 +1,4 @@
-//! The allow-list of USB devices EmberSync will talk to.
+﻿//! The allow-list of USB devices EmberSync will talk to.
 //!
 //! A device is only opened if its VID, PID **and** interface / usage page match an entry here.
 //! `support` must only be `Verified` for hardware physically tested by maintainers; see
@@ -16,6 +16,8 @@ pub enum Protocol {
     SteelSeriesAerox5 { wireless: bool },
     /// SteelSeries Arctis Pro Wireless base station.
     ArctisProWireless,
+    /// HyperX QuadCast S microphone RGB.
+    HyperXQuadcastS,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -76,6 +78,14 @@ pub static KNOWN_USB: &[KnownUsb] = &[
     usb(STEELSERIES, 0x1860, "SteelSeries", "Aerox 5 Wireless Diablo IV (2.4 GHz)", K::Mouse, P::SteelSeriesAerox5 { wireless: true }, Some(3), None, Exp),
     // SteelSeries Arctis Pro Wireless (protocol: HeadsetControl research).
     usb(STEELSERIES, 0x1290, "SteelSeries", "Arctis Pro Wireless", K::Headset, P::ArctisProWireless, Some(0), Some(0xFF00), Ver),
+    // HyperX QuadCast S (protocol: OpenRGB research). Interface 0, vendor usage page 0xFF90.
+    usb(0x0951, 0x171F, "HyperX", "QuadCast S", K::Microphone, P::HyperXQuadcastS, Some(0), Some(0xFF90), Ver),
+    usb(0x03F0, 0x0F8B, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
+    usb(0x03F0, 0x068C, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
+    usb(0x03F0, 0x0294, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
+    usb(0x03F0, 0x028C, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
+    usb(0x03F0, 0x048C, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
+    usb(0x03F0, 0x0D8B, "HyperX", "QuadCast S (HP)", K::Microphone, P::HyperXQuadcastS, Some(0), None, Exp),
 ];
 
 pub fn lookup(vid: u16, pid: u16) -> Option<&'static KnownUsb> {

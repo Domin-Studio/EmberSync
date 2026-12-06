@@ -124,6 +124,9 @@ impl Discovery {
                     Protocol::ArctisProWireless => {
                         Ok(Box::new(arctis_pro_wireless::ArctisProWireless::open(t, key.clone(), vid, pid, known.support)) as _)
                     }
+                    Protocol::HyperXQuadcastS => {
+                        Ok(Box::new(quadcast::QuadcastS::open(t, key.clone(), vid, pid, known.support)) as _)
+                    }
                 };
                 match opened {
                     Ok(d) => {
