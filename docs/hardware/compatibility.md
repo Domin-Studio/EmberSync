@@ -1,42 +1,106 @@
-# Hardware compatibility database
+# Hardware compatibility
 
-**Verified** means a maintainer tested the feature on the physical device and saw the expected
-result. **Experimental** means implemented from documented/open-source protocol research and
-tested only against mock transports. **Simulated** devices are for development only.
+Devices are grouped by category. Within each category, entries are sorted by manufacturer, then
+model.
 
-The machine-readable allow-list is `crates/embersync-hw/src/registry.rs`; EmberSync never opens a
-USB device that is not listed there.
+## How to read this page
 
-Last updated: 2026-12-06 (verification on Windows 11, ROG STRIX B550-F GAMING WIFI II).
-
-## Devices
-
-| Manufacturer | Device | Category | Connection | Protocol | Features | Status | Notes / sources |
-|---|---|---|---|---|---|---|---|
-| ASUS | Aura LED Controller 0B05:1939 | Motherboard | USB HID (MI_02, usage page FF72) | Aura USB (65-byte, `0xEC`) | Onboard LEDs (5 on test board), ARGB header direct control | **Verified** | Firmware AULA3-AR42-0222. ARGB LED count must be set by the user (controller cannot detect it). Flash commit is never sent. OpenRGB research. |
-| ASUS | Aura LED Controller 0B05:18F3 / 19AF / 1AA6 / 1BED | Motherboard | USB HID | Aura USB | as above | Experimental | Same protocol per OpenRGB; channel quirk for `AULA3-AR32*` firmware implemented. |
-| Razer | Cynosa Lite 1532:023F | Keyboard | USB HID feature reports, **interface 2** | Razer extended matrix, tid 0x3F, LED 0x05 | Backlight colour (direct, NOSTORE), hardware brightness, firmware + serial | **Verified** | Polling-rate query not answered by this model → setting hidden. openrazer/OpenRGB research. |
-| SteelSeries | Aerox 5 Wireless 1038:1854 (wired) | Mouse | USB HID output reports, interface 3 | rivalcfg-documented commands | 3-zone lighting, DPI stages, battery/charging | **Verified** | Writes take ~17 ms each → handled by per-device worker. |
-| | | | | | Polling rate, sleep/dim timers, save to onboard memory | Experimental | Commands accepted; effect not independently observed. |
-| SteelSeries | Aerox 5 Wireless 1038:1852 (2.4 GHz) + Destiny 2 / Diablo IV editions 185C/1860/185E/1862 | Mouse | USB HID | same, `0x40` wireless flag | as above | Experimental | Not tested. |
-| SteelSeries | Arctis Pro Wireless 1038:1290 | Headset (base station) | USB HID, interface 0, usage page FF00, report ID 0 + 31 bytes | HeadsetControl-documented | Connection status, battery | **Verified** | Both online (0x04) and offline (0x02) states observed. |
-| | | | | | Sidetone (0–9), auto-off (10–90 min) | Experimental | Headset was off during testing. EQ/surround are SteelSeries software DSP: not available. |
-| WLED (any) | DDP-capable controller | LED strip | UDP 4048 (LAN) | DDP | Per-LED colour, 1 s keep-alive | Experimental | Tested against a local UDP listener only. |
-| EmberSync | Demo keyboard / mouse / mousepad / strip | Virtual | — | — | Lighting, mock DPI/polling/battery | Simulated | Enable in Settings → Demo devices. |
-
-## Known present but unsupported on the test PC
-
-| Device | Why not yet |
+| Status | Meaning |
 |---|---|
-| HyperX QuadCast S (0951:171F) | Protocol needs verification (periodic frames); planned next. |
-| Crucial Ballistix RGB DDR4 | SMBus — requires a kernel driver, which EmberSync does not install. |
-| ASUS Radeon RX 9070 RGB | GPU I²C — requires vendor/driver access; not attempted. |
-| SteelSeries Arctis Pro Wireless (1038:1294 audio interface) | Audio device; control happens through 1038:1290. |
+| ✅ **Verified** | Tested by a maintainer on the physical device, and the result was confirmed by eye or by read-back. |
+| 🧪 **Experimental** | Implemented from documented or open-source protocol research. Tested only against mock transports. |
+| 🔜 **Planned** | Protocol researched; driver not written yet. |
+| ⛔ **Not supported yet** | Blocked by a technical or safety limitation, explained in the notes. |
+
+Per-feature marks inside the tables use the same symbols. EmberSync only opens USB devices listed
+in the allow-list (`crates/embersync-hw/src/registry.rs`) and never sends anything to unknown
+hardware.
+
+Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING WIFI II.
+
+---
+
+## Motherboards
+
+| Manufacturer | Model / controller | USB ID | Interface | Features | Status | Notes |
+|---|---|---|---|---|---|---|
+| ASUS | Aura LED Controller (mainboard) | `0B05:1939` | HID, MI_02, usage page `FF72` | ✅ Onboard LEDs · ✅ ARGB header (direct, per-LED) · ✅ Firmware version | ✅ Verified | Firmware `AULA3-AR42-0222`, 5 onboard LEDs + 1 ARGB header on the test board. ARGB LED count is set by the user (the controller can't detect it). The flash-commit command is never sent. |
+| ASUS | Aura LED Controller (mainboard) | `0B05:18F3`, `0B05:19AF`, `0B05:1AA6`, `0B05:1BED` | HID, usage page `FF72` | 🧪 Onboard LEDs · 🧪 ARGB headers | 🧪 Experimental | Same protocol. Firmware `AULA3-AR32*` channel ordering handled. |
+| ASUS | 12 V RGB headers (Aura USB) | — | — | — | 🔜 Planned | Non-addressable headers on the same controller. |
+| MSI | Mystic Light USB controllers | various | HID | — | 🔜 Planned | Protocol documented by OpenRGB. |
+| Gigabyte | RGB Fusion 2 USB (ITE) | various | HID | — | 🔜 Planned | Protocol documented by OpenRGB. |
+| ASRock | Polychrome USB | various | HID | — | 🔜 Planned | SMBus variants: see *Memory* for the bus limitation. |
+
+## Graphics cards
+
+| Manufacturer | Model | Bus | Features | Status | Notes |
+|---|---|---|---|---|---|
+| ASUS | Radeon RX 9070 (ROG/TUF RGB) | GPU I²C via the AMD driver | — | ⛔ Not supported yet | GPU lighting controllers sit on the card's I²C bus, reachable only through the AMD driver's I²C interface or a kernel driver. Writing to the wrong I²C address on a GPU can reach voltage controllers, so this needs a read-only identification step first. **Decision pending** — see [roadmap](../roadmap.md). |
+
+## Memory (RAM)
+
+| Manufacturer | Model | Bus | Features | Status | Notes |
+|---|---|---|---|---|---|
+| Crucial | Ballistix RGB DDR4 (BL8G32C16U4WL) | SMBus | — | ⛔ Not supported yet | RAM lighting is on the motherboard's SMBus, which Windows exposes only to kernel drivers. EmberSync does not ship its own kernel driver. Options under consideration: the signed PawnIO driver (used by OpenRGB/FanControl) or an OpenRGB bridge. **Decision pending.** |
+| Corsair, G.Skill, Kingston, TeamGroup, ADATA | RGB DDR4/DDR5 | SMBus | — | ⛔ Not supported yet | Same limitation. |
+
+## Keyboards
+
+| Manufacturer | Model | USB ID | Interface | Features | Status | Notes |
+|---|---|---|---|---|---|---|
+| Razer | Cynosa Lite | `1532:023F` | HID feature reports, **MI_02** (usage page `0001`/`0002`) | ✅ Backlight colour (direct, NOSTORE) · ✅ Hardware brightness · ✅ Firmware + serial · ⛔ Polling rate | ✅ Verified | This model doesn't answer the documented polling-rate query, so the setting is hidden. Interfaces 0/1 reject feature reports on Windows. |
+| Razer | Other extended-matrix keyboards | various | HID | — | 🔜 Planned | Same protocol family; transaction IDs per model. |
+| SteelSeries, Logitech, Corsair, HyperX, Wooting, Keychron | various | various | HID | — | 🔜 Planned | See [manufacturer analysis](../research/manufacturer-software-analysis.md). |
+
+## Mice
+
+| Manufacturer | Model | USB ID | Interface | Features | Status | Notes |
+|---|---|---|---|---|---|---|
+| SteelSeries | Aerox 5 Wireless — cable | `1038:1854` | HID output reports, MI_03 | ✅ 3-zone lighting · ✅ DPI stages · ✅ Battery + charging · 🧪 Polling rate · 🧪 Sleep / dim timers · 🧪 Save to onboard memory | ✅ Verified | Each write takes ~17 ms; handled by a dedicated device worker. Current DPI can't be read back from the mouse. |
+| SteelSeries | Aerox 5 Wireless — 2.4 GHz dongle | `1038:1852` | HID output reports, MI_03 | ✅ Detected and battery read (100 %, not charging) · 🧪 Lighting · 🧪 DPI · 🧪 Polling rate · 🧪 Timers | 🧪 Experimental | Wireless commands use the `0x40` prefix. Hot-plug from cable to dongle was observed working. Lighting/DPI over the dongle not yet confirmed by eye. |
+| SteelSeries | Aerox 5 Wireless Destiny 2 / Diablo IV editions | `1038:185E`, `1038:1862`, `1038:185C`, `1038:1860` | HID, MI_03 | 🧪 as above | 🧪 Experimental | Same protocol. |
+| Razer, Logitech (HID++ 2.0), Corsair, Glorious, Zowie, Endgame Gear, Pulsar, Lamzu | various | various | HID | — | 🔜 Planned | Logitech HID++ is the highest-priority next family. |
+
+## Headsets
+
+| Manufacturer | Model | USB ID | Interface | Features | Status | Notes |
+|---|---|---|---|---|---|---|
+| SteelSeries | Arctis Pro Wireless (base station) | `1038:1290` (control) and `1038:1294` (USB audio) | HID MI_00, usage page `FF00`, report ID 0 + 31 bytes | ✅ Connection status (online/offline both observed) · ✅ Battery · 🧪 Sidetone · 🧪 Auto-off timer | ✅ Verified | `1038:1294` is the same base station's audio interface — EmberSync controls the whole device through `1038:1290`, so it appears once. EQ/surround are SteelSeries software DSP, not device settings. |
+| Razer, HyperX, Logitech, Corsair, ASUS | various | various | HID | — | 🔜 Planned | Mostly battery/sidetone/lighting via HID. |
+
+## Microphones
+
+| Manufacturer | Model | USB ID | Interface | Features | Status | Notes |
+|---|---|---|---|---|---|---|
+| HyperX | QuadCast S | `0951:171F` | HID feature reports, MI_00, usage page `FF90` | ✅ Top + bottom lighting (direct) | ✅ Verified | The mic reverts to its own lighting without frames; a 1 s refresh held the colour steadily (idle cost ~0.05 % of one core). The save-to-device sequence is never sent. `0951:171D` is its audio interface. |
+| HyperX | QuadCast S (HP-branded) | `03F0:0F8B`, `03F0:068C`, `03F0:0294`, `03F0:028C`, `03F0:048C`, `03F0:0D8B` | HID, MI_00 | 🧪 Lighting | 🧪 Experimental | Same protocol per OpenRGB. |
+
+## LED strips and controllers
+
+| Manufacturer | Model | Connection | Features | Status | Notes |
+|---|---|---|---|---|---|
+| WLED (any DDP-capable controller) | — | UDP 4048 on your LAN | 🧪 Per-LED colour, 1 s keep-alive | 🧪 Experimental | Tested against a local UDP listener only. Added on the Integrations page. |
+| ASUS | ARGB header strips/fans | via the Aura motherboard controller | ✅ Per-LED | ✅ Verified | Tested with 60 LEDs configured on the test board. |
+
+## Mousepads, cooling and other accessories
+
+| Manufacturer | Model | Status | Notes |
+|---|---|---|---|
+| Razer, SteelSeries, Corsair | RGB mousepads | 🔜 Planned | HID; usually simple zone protocols. |
+| NZXT, Corsair, Lian Li, Cooler Master, DeepCool, Arctic | Fan/RGB hubs, AIOs | 🔜 Planned | USB HID hubs are feasible; fan *speed* control on motherboards needs a kernel driver (SuperIO) and is out of scope. |
+
+## Simulated devices
+
+| Model | Features | Status |
+|---|---|---|
+| Demo keyboard (22×6), mouse, mousepad, LED strip | Lighting; mock DPI/polling/battery | Simulated — enable under Settings → Demo devices. |
+
+---
 
 ## Adding a device
 
-1. Document the protocol source (vendor docs, open-source research) in the driver module header.
-2. Add an allow-list entry with exact VID/PID and interface or usage page, `support: Experimental`.
+1. Document the protocol source (vendor docs, open-source research) in the driver's module header.
+2. Add an allow-list entry with the exact VID/PID and interface or usage page, `support: Experimental`.
 3. Write mock-transport tests for every command, including invalid values.
-4. Only after testing on the physical device may the entry be changed to `Verified`, with the
-   features tested listed in this table.
+4. Only after testing on the physical device may the entry become `Verified`, with the tested
+   features listed in this page under the right category.
