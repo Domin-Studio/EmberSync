@@ -1,0 +1,59 @@
+# Performance
+
+All numbers measured, not estimated. Machine: Windows 11 Pro (build 26300), 16 logical CPUs,
+release build (`lto = "thin"`, `codegen-units = 1`). "Private" = private bytes (commit),
+"WS" = working set, both from `GetProcessMemoryInfo`.
+
+## Targets vs results (service process)
+
+| Resource | Target | Result | Conditions |
+|---|---|---|---|
+| Idle RAM | < 50 MB | **13.9 MB WS / 2.3 MB private** | 4 real devices, static colour |
+| Background RAM | < 100 MB | **13.8 MB WS / 2.4 MB private** | 4 real devices, rainbow wave 30 fps |
+| Idle CPU | ≈ 0 | **0 ms CPU in 30 s** | static colour |
+| Animated CPU | — | **0.78 % of one core** (0.05 % of machine) | rainbow wave, 30 fps, Aura + Razer + Aerox 5 + Arctis |
+| Render cost | — | **10–16 µs per frame** | 4 real devices (71 LEDs) or 4 simulated (214 LEDs) |
+| Frame rate | 30 fps target | **29.6–31.0 fps** | real devices, after per-device I/O workers |
+| Threads | minimal | 7 static, 8 animated | main, engine, ipc, 4 device workers (+1 transient) |
+
+Baseline on the same PC, same hour: `SignalRgb.exe` **272 MB WS / 1,176 MB private**, 964 CPU
+seconds since boot (not a controlled benchmark of SignalRGB — just what it was using).
+
+The UI process is not included above (it is closed when not in use); its numbers will be added
+when the UI lands.
+
+## Findings that changed the design
+
+1. **Serialized device I/O capped the frame rate.** Measured per-device `set_colors` latency:
+   Aerox 5 **17.4 ms**, Aura **2.7 ms**, Razer **1.7 ms**. In one thread that summed to 22–92 ms per
+   frame (7–20 fps). Moving each device to its own worker with a latest-frame mailbox restored
+   30 fps with an engine frame time of ~15 µs.
+2. **Windows timer granularity.** Sleeping exactly one frame interval produced ~23 fps (sleeps
+   round up to 15.6 ms ticks). An 8 ms slack on wake-ups fixed it (27.5–29.7 fps) without calling
+   `timeBeginPeriod`, which would raise power use system-wide.
+
+## How to reproduce
+
+```powershell
+cargo build --release -p embersync-service -p embersync-ctl
+$env:EMBERSYNC_HOME = "D:\tmp\es-bench"          # isolated config
+target\release\embersync-service.exe --no-ui      # add --no-hardware for simulated devices only
+target\release\embersync-ctl.exe demo on          # with --no-hardware
+target\release\embersync-ctl.exe effect builtin:rainbow_wave
+target\release\embersync-ctl.exe stats 10         # WS, private, fps, frame time, writes/s
+target\release\embersync-ctl.exe diag             # per-device write latency
+```
+
+CPU over a window (PowerShell):
+
+```powershell
+$p = Get-Process embersync-service; $c0 = $p.TotalProcessorTime; Start-Sleep 30; $p.Refresh()
+($p.TotalProcessorTime - $c0).TotalMilliseconds
+```
+
+## Still to measure
+
+- Long-running stability (24 h+ memory trend) — scripted with `embersync-ctl stats 86400`.
+- Audio spectrum and screen ambience CPU (providers implemented; not yet benchmarked).
+- Plugin overhead with 1/5/10 plugins (benchmark harness planned in `embersync-plugin`).
+- UI process memory and GPU use while open/minimised.
