@@ -99,6 +99,11 @@ pub enum Request {
     SetRamLighting {
         enabled: bool,
     },
+    /// Fan control for one fan (`fan` = pin name). `FanMode::Bios` hands it back to the BIOS.
+    SetFanMode {
+        fan: String,
+        mode: crate::fans::FanMode,
+    },
     ReloadPlugins,
     SetPluginEnabled {
         id: String,
@@ -189,12 +194,15 @@ pub struct ServiceState {
     pub plugins: Vec<PluginSummary>,
     pub stats: EngineStats,
     pub warnings: Vec<String>,
-    /// Motherboard fans and temperatures (read-only), when the elevated helper provides them.
+    /// Motherboard fans and temperatures, when the elevated helper provides them.
     #[serde(default)]
     pub hw_sensors: Option<HwSensors>,
+    /// Fan control setting per fan pin name; fans not listed are under BIOS control.
+    #[serde(default)]
+    pub fan_modes: std::collections::BTreeMap<String, crate::fans::FanMode>,
 }
 
-/// Motherboard monitoring read by the elevated helper. Read-only: EmberSync never controls fans.
+/// Motherboard monitoring read by the elevated helper.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct HwSensors {
     pub chip: String,
@@ -208,6 +216,12 @@ pub struct FanReading {
     pub name: String,
     /// `Some(0)` = stopped or nothing connected; `None` = no valid reading.
     pub rpm: Option<u32>,
+    /// Current duty, percent (what the chip drives the fan with).
+    #[serde(default)]
+    pub duty: Option<u8>,
+    /// EmberSync controls this fan (otherwise the BIOS does).
+    #[serde(default)]
+    pub controlled: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -376,6 +390,11 @@ pub mod smbus {
         },
         /// Read motherboard fans and temperatures once.
         Sensors,
+        /// Fan control settings (replaces the previous set). Must be re-sent within 15 s or the
+        /// helper hands every fan back to the BIOS (lease).
+        SetFans {
+            fans: Vec<crate::fans::FanSetting>,
+        },
     }
 
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

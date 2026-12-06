@@ -198,7 +198,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 ui.horizontal(|ui| {
                     kit::overline(ui, &col, "Temperatures & fans");
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.label(RichText::new(format!("{} · monitoring only", hw.chip)).size(12.0).color(col.muted));
+                        if kit::ghost(ui, &col, &format!("{}  Fans & cooling", icon::FAN)).clicked() {
+                            app.go(Page::Cooling);
+                        }
+                        ui.label(RichText::new(hw.chip.clone()).size(12.0).color(col.muted));
                     });
                 });
                 ui.add_space(6.0);

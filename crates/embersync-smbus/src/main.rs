@@ -15,6 +15,7 @@
 #[cfg(windows)]
 mod imp {
     use embersync_core::device::SupportLevel;
+    use embersync_core::fans::{FanMode, FanSetting};
     use embersync_core::ipc::smbus::{Request, Response, Stick};
     use embersync_core::ipc::{read_frame, write_frame};
     use embersync_core::paths;
@@ -26,7 +27,7 @@ mod imp {
     use std::collections::BTreeMap;
     use std::os::windows::io::FromRawHandle;
     use std::sync::{Arc, Mutex};
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
     use windows::Win32::Foundation::{CloseHandle, ERROR_PIPE_CONNECTED, HLOCAL, LocalFree};
     use windows::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -101,16 +102,44 @@ mod imp {
             info,
             sticks: Mutex::new(sticks),
             sensors: Mutex::new(sensors),
+            fans: Mutex::new(FanCtl::default()),
+        });
+        // Best effort: a panic anywhere hands the fans back before the process dies.
+        static FOR_PANIC: std::sync::OnceLock<Arc<State>> = std::sync::OnceLock::new();
+        let _ = FOR_PANIC.set(state.clone());
+        let default_hook = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            if let Some(s) = FOR_PANIC.get()
+                && let Ok(mut sensors) = s.sensors.try_lock()
+                && let Ok((g, _)) = &mut *sensors
+            {
+                let _ = superio::restore_all(g);
+            }
+            tracing::error!(%info, "helper panicked");
+            default_hook(info);
+        }));
+        // Fan control loop: idle unless a fan is set.
+        let st = state.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(Duration::from_secs(1));
+                let mut fans = st.fans.lock().unwrap();
+                if !fans.settings.is_empty() || fans.lease_until.is_some() {
+                    fan_tick(&st, &mut fans);
+                }
+            }
         });
 
         // Exit when EmberSync is gone (checked every 10 s; no other activity while idle).
-        std::thread::spawn(|| {
+        let st = state.clone();
+        std::thread::spawn(move || {
             let mut misses = 0;
             loop {
                 std::thread::sleep(Duration::from_secs(10));
                 misses = if service_running() { 0 } else { misses + 1 };
                 if misses >= 2 {
                     tracing::info!("EmberSync service stopped; exiting");
+                    restore_fans(&st);
                     std::process::exit(0);
                 }
             }
@@ -266,6 +295,96 @@ mod imp {
         info: Vec<Stick>,
         sticks: Mutex<BTreeMap<u8, CrucialStick<Bus>>>,
         sensors: Mutex<Sensors>,
+        /// Lock order: `fans` before `sensors`.
+        fans: Mutex<FanCtl>,
+    }
+
+    /// Owner-approved fan control (see docs/hardware/compatibility.md). Safety rules:
+    /// minimum duty per fan (`superio::min_duty_pct`, enforced again by the write guard), every
+    /// controlled fan to 100 % at `EMERGENCY_C`, BIOS control restored when a fan is set back to
+    /// BIOS, when the service stops refreshing the 15 s lease, when the helper exits, and on panic.
+    #[derive(Default)]
+    struct FanCtl {
+        settings: Vec<FanSetting>,
+        lease_until: Option<Instant>,
+        applied: [Option<u8>; 7],
+    }
+
+    const FAN_LEASE: Duration = Duration::from_secs(15);
+
+    /// Apply the fan settings once (on every `SetFans` and every second while any fan is set).
+    fn fan_tick(state: &State, fans: &mut FanCtl) {
+        let mut sensors = state.sensors.lock().unwrap();
+        let Ok((g, chip)) = &mut *sensors else { return };
+        if fans.lease_until.is_some_and(|t| Instant::now() > t) {
+            tracing::warn!(
+                "fan control lease expired (service not responding): handing fans back to the BIOS"
+            );
+            fans.settings.clear();
+            fans.lease_until = None;
+        }
+        let wanted = |i: usize| {
+            fans.settings
+                .iter()
+                .any(|s| superio::fan_index(&s.fan) == Some(i) && s.mode != FanMode::Bios)
+        };
+        for (i, on) in superio::controlled(g).into_iter().enumerate() {
+            if on && !wanted(i) {
+                match superio::restore_fan(g, i) {
+                    Ok(()) => tracing::info!(fan = i, "fan handed back to the BIOS"),
+                    Err(e) => tracing::error!(fan = i, error = %e, "could not restore BIOS fan control"),
+                }
+                fans.applied[i] = None;
+            }
+        }
+        if fans.settings.is_empty() {
+            return;
+        }
+        let cpu = superio::read(g, chip).ok().and_then(|s| {
+            ["CPU", "CPU socket"]
+                .iter()
+                .find_map(|n| s.temps.iter().find(|t| t.name == *n).map(|t| t.celsius))
+        });
+        let emergency = cpu.is_some_and(|t| t >= embersync_core::fans::EMERGENCY_C);
+        for s in &fans.settings {
+            let Some(i) = superio::fan_index(&s.fan) else {
+                continue;
+            };
+            let Some(target) = s.mode.duty_for(cpu) else {
+                continue;
+            };
+            let mut target = if emergency {
+                100
+            } else {
+                target.clamp(superio::min_duty_pct(i), 100)
+            };
+            // Ramp down gently (3 % per second), up immediately.
+            if let Some(prev) = fans.applied[i]
+                && target < prev
+                && !emergency
+            {
+                target = target.max(prev.saturating_sub(3));
+            }
+            if fans.applied[i] != Some(target) {
+                match superio::set_fan_duty(g, i, target) {
+                    Ok(applied) => fans.applied[i] = Some(applied),
+                    Err(e) => tracing::error!(fan = i, error = %e, "fan duty write failed"),
+                }
+            }
+        }
+    }
+
+    /// Hand every controlled fan back to the BIOS (exit, panic).
+    fn restore_fans(state: &State) {
+        if let Ok(mut s) = state.sensors.lock()
+            && let Ok((g, _)) = &mut *s
+            && superio::controlled(g).iter().any(|c| *c)
+        {
+            match superio::restore_all(g) {
+                Ok(()) => tracing::info!("all fans handed back to the BIOS"),
+                Err(e) => tracing::error!(error = %e, "could not restore BIOS fan control"),
+            }
+        }
     }
 
     /// Open the SMBus, identify and confirm Crucial Ballistix sticks. `None` if PawnIO/module missing.
@@ -352,6 +471,24 @@ mod imp {
                         message: format!("0x{addr:02X} is not an identified RAM controller"),
                     },
                 },
+                Request::SetFans { fans } => {
+                    // Check availability and release the sensor lock before taking `fans` (lock order).
+                    let unavailable = state.sensors.lock().unwrap().as_ref().err().cloned();
+                    if let Some(message) = unavailable {
+                        Response::Error {
+                            message: format!("fan control unavailable: {message}"),
+                        }
+                    } else {
+                        let mut ctl = state.fans.lock().unwrap();
+                        ctl.lease_until = (!fans.is_empty()).then(|| Instant::now() + FAN_LEASE);
+                        if ctl.settings != fans {
+                            tracing::info!(?fans, "fan settings");
+                        }
+                        ctl.settings = fans;
+                        fan_tick(state, &mut ctl);
+                        Response::Ok
+                    }
+                }
                 Request::Sensors => match &mut *state.sensors.lock().unwrap() {
                     // The UI fetches the module in the background; pick it up once it arrives.
                     s @ Err(_) if s.as_ref().err().is_some_and(|m| m == NOT_DOWNLOADED) => {

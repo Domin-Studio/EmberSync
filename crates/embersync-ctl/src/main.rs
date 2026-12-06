@@ -177,6 +177,45 @@ fn main() {
         "rescan" => {
             call(&mut c, Request::Rescan);
         }
+        "fan" => {
+            // embersync-ctl fan CPUFAN bios | fixed <percent> | curve silent|balanced|performance
+            use embersync_core::fans::{FanMode, Preset};
+            let mode = match arg(2).as_str() {
+                "bios" => FanMode::Bios,
+                "fixed" => FanMode::Fixed {
+                    percent: arg(3).parse().unwrap_or_else(|e| die(e)),
+                },
+                "curve" => {
+                    let p = Preset::ALL
+                        .into_iter()
+                        .find(|p| p.label().eq_ignore_ascii_case(&arg(3)))
+                        .unwrap_or_else(|| die("preset: silent, balanced or performance"));
+                    FanMode::Curve { points: p.points() }
+                }
+                _ => die("usage: fan <CPUFAN|SYSFAN|AUXFAN0..4> bios | fixed <percent> | curve <preset>"),
+            };
+            call(&mut c, Request::SetFanMode { fan: arg(1), mode });
+        }
+        "sensors" => {
+            let st = state(&mut c);
+            match st.hw_sensors {
+                Some(s) => {
+                    for t in &s.temps {
+                        println!("{:<12} {:>5.1} °C", t.name, t.celsius);
+                    }
+                    for f in &s.fans {
+                        println!(
+                            "{:<8} {:>5} rpm  duty {:>3}%  {}",
+                            f.name,
+                            f.rpm.map_or("-".into(), |r| r.to_string()),
+                            f.duty.map_or("-".into(), |d| d.to_string()),
+                            if f.controlled { "EmberSync" } else { "BIOS" }
+                        );
+                    }
+                }
+                None => println!("no sensor reading (helper not running or chip not supported)"),
+            }
+        }
         "plugins" => {
             for p in state(&mut c).plugins {
                 println!(

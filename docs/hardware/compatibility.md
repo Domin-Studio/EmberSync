@@ -91,13 +91,16 @@ Last verification run: **2026-12-06**, Windows 11, ASUS ROG STRIX B550-F GAMING 
 
 ## Fans and temperatures (motherboard monitoring)
 
-Read-only, through the same elevated helper and signed PawnIO driver as RAM lighting (module
-`LpcIO.bin` from the same checksum-pinned release). **No fan control yet**: a write allow-list
-(`superio::Guarded`) permits only the standard read sequence.
+Through the same elevated helper and signed PawnIO driver as RAM lighting (module `LpcIO.bin` from
+the same checksum-pinned release). Fan **control** is opt-in per fan (Cooling page) with hard safety
+limits: CPU fan ≥ 40 %, others ≥ 30 %, all controlled fans 100 % at 85 °C CPU, BIOS control restored
+on BIOS mode, exit, a 15 s lease timeout, or a panic. A write allow-list
+(`superio::Guarded`) permits only the read sequence plus the mode and duty registers of fans whose
+BIOS values were saved first, and never a duty below the minimum.
 
 | Chip | Boards | Status | Notes |
 |---|---|---|---|
-| Nuvoton NCT6798D (ID 0xD42B) | ASUS AM4 (dev PC); common on ASUS/ASRock/MSI B550, X570, Z490, Z590 | ✅ Verified (read-only) | Fan RPM checked against two independent register maps (count registers 0x4B0… and direct registers 0x4C0… agree within 1 rpm). Temperatures shown: CPU (PECI), motherboard (SYSTIN), CPU socket (CPUTIN). AUX inputs are hidden because their wiring differs per board (unconnected ones read e.g. 88 °C or −61 °C). |
+| Nuvoton NCT6798D (ID 0xD42B) | ASUS AM4 (dev PC); common on ASUS/ASRock/MSI B550, X570, Z490, Z590 | ✅ Verified (monitoring + fan control) | Fan control verified 2026-12-06 on CPUFAN: 100 % → 1,205 rpm; a 10 % request clamped to 40 % (565 rpm) with a 3 %/s ramp; BIOS mode restored the BIOS curve; killing the service restored BIOS control after the 15 s lease. Fan RPM checked against two independent register maps (count registers 0x4B0… and direct registers 0x4C0… agree within 1 rpm). Temperatures shown: CPU (PECI), motherboard (SYSTIN), CPU socket (CPUTIN). AUX inputs are hidden because their wiring differs per board (unconnected ones read e.g. 88 °C or −61 °C). |
 | Other Nuvoton NCT67xx, ITE IT86xx/IT87xx, Fintek | most other boards | 🔜 Planned | The helper logs the chip ID; nothing is read until the chip is mapped and tested. |
 
 ## Simulated devices

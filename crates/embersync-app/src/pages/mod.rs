@@ -1,3 +1,4 @@
+pub mod cooling;
 pub mod devices;
 pub mod effects;
 pub mod home;

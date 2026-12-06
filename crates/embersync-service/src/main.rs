@@ -62,6 +62,7 @@ fn engine_thread(
     }
     engine.scan();
     embersync_engine::hwmon::spawn();
+    engine.push_fans(); // re-apply saved fan control (the helper starts with every fan on BIOS)
     // The helper serves RAM lighting and (read-only) motherboard sensors once set up.
     let sensors_ready = paths::data_dir()
         .join("pawnio")

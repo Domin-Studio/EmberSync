@@ -260,6 +260,20 @@ impl Engine {
     }
 
     /// Recompute LED positions and effect layers after any device/layout/effect change.
+    /// Hand the fan settings to the hardware monitor thread (which forwards them to the helper).
+    pub fn push_fans(&self) {
+        crate::hwmon::set_fans(
+            self.cfg
+                .fans
+                .iter()
+                .map(|(fan, mode)| embersync_core::fans::FanSetting {
+                    fan: fan.clone(),
+                    mode: mode.clone(),
+                })
+                .collect(),
+        );
+    }
+
     fn rebuild(&mut self) {
         embersync_hw::drivers::smbus_proxy::set_ram_fps(self.cfg.render.ram_fps);
         self.positions.clear();
@@ -654,6 +668,7 @@ impl Engine {
             },
             warnings: self.warnings.clone(),
             hw_sensors: crate::hwmon::latest(),
+            fan_modes: self.cfg.fans.clone(),
         }
     }
 
@@ -847,6 +862,17 @@ impl Engine {
                 self.cfg.validate();
                 self.cfg_dirty = true;
                 self.rebuild();
+                Response::Ok
+            }
+            Request::SetFanMode { fan, mode } => {
+                if mode == embersync_core::fans::FanMode::Bios {
+                    self.cfg.fans.remove(&fan);
+                } else {
+                    self.cfg.fans.insert(fan, mode);
+                }
+                self.cfg.validate();
+                self.cfg_dirty = true;
+                self.push_fans();
                 Response::Ok
             }
             Request::SetRamLighting { enabled } => {

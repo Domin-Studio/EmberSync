@@ -58,6 +58,16 @@ pub fn read_sensors(pipe: &mut std::fs::File) -> Result<embersync_core::ipc::HwS
     }
 }
 
+/// Send fan control settings (replaces the previous set; also refreshes the helper's lease).
+pub fn send_fans(pipe: &mut std::fs::File, fans: &[embersync_core::fans::FanSetting]) -> Result<(), String> {
+    write_frame(pipe, &Request::SetFans { fans: fans.to_vec() }).map_err(|_| String::new())?;
+    match read_frame(pipe).map_err(|_| String::new())? {
+        Response::Ok => Ok(()),
+        Response::Error { message } => Err(message),
+        _ => Err("unexpected helper response".into()),
+    }
+}
+
 pub struct RamStick {
     conn: HelperConn,
     addr: u8,

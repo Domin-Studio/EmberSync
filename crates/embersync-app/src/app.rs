@@ -15,6 +15,7 @@ use std::time::{Duration, Instant};
 pub enum Page {
     Home,
     Devices,
+    Cooling,
     Effects,
     Layout,
     Profiles,
@@ -28,6 +29,7 @@ impl Page {
         match self {
             Page::Home => "Home",
             Page::Devices => "Devices",
+            Page::Cooling => "Cooling",
             Page::Effects => "Effects",
             Page::Layout => "Layout",
             Page::Profiles => "Profiles",
@@ -50,7 +52,11 @@ const NAV: [(&str, &[(Page, &str)]); 3] = [
     ),
     (
         "Hardware",
-        &[(Page::Devices, icon::DEVICES), (Page::Integrations, icon::PLUGS)],
+        &[
+            (Page::Devices, icon::DEVICES),
+            (Page::Cooling, icon::FAN),
+            (Page::Integrations, icon::PLUGS),
+        ],
     ),
     (
         "Extend",
@@ -103,6 +109,7 @@ pub struct App {
     pub layout: pages::layout::State,
     pub profiles: pages::profiles::State,
     pub integrations: pages::integrations::State,
+    pub cooling: pages::cooling::State,
     pub market: pages::market::State,
     pub settings: pages::settings::State,
 }
@@ -151,6 +158,7 @@ impl App {
             layout: Default::default(),
             profiles: Default::default(),
             integrations: Default::default(),
+            cooling: Default::default(),
             market: Default::default(),
             settings: Default::default(),
         };
@@ -672,6 +680,7 @@ impl eframe::App for App {
                     Page::Layout => pages::layout::show(self, ui),
                     Page::Profiles => pages::profiles::show(self, ui),
                     Page::Integrations => pages::integrations::show(self, ui),
+                    Page::Cooling => pages::cooling::show(self, ui),
                     Page::Marketplace => pages::market::show(self, ui),
                     Page::Settings => pages::settings::show(self, ui),
                 }

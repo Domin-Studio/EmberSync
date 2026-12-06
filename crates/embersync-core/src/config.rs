@@ -163,6 +163,9 @@ pub struct ServiceConfig {
     pub demo_devices: bool,
     /// Drive RAM lighting through the elevated SMBus helper (PawnIO).
     pub ram_lighting: bool,
+    /// Fan control per fan pin name (e.g. `CPUFAN`). Missing = BIOS control.
+    #[serde(default)]
+    pub fans: std::collections::BTreeMap<String, crate::fans::FanMode>,
 }
 
 pub const SCHEMA_VERSION: u32 = 1;
@@ -183,6 +186,7 @@ impl Default for ServiceConfig {
             plugins: PluginSettings::default(),
             demo_devices: false,
             ram_lighting: false,
+            fans: Default::default(),
         }
     }
 }
@@ -217,6 +221,12 @@ impl ServiceConfig {
             self.active_profile = self.profiles[0].id.clone();
             fixes.push("active profile missing: switched to first profile".into());
         }
+        let fans = std::mem::take(&mut self.fans);
+        self.fans = fans
+            .into_iter()
+            .filter(|(k, m)| !k.is_empty() && k.len() <= 16 && *m != crate::fans::FanMode::Bios)
+            .map(|(k, m)| (k, m.sanitized()))
+            .collect();
         if !(1..=15).contains(&self.render.ram_fps) {
             self.render.ram_fps = self.render.ram_fps.clamp(1, 15);
             fixes.push("ram_fps clamped to 1..=15".into());

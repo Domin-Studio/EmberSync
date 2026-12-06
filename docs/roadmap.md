@@ -16,13 +16,13 @@ start it and everything is just there.
 | Verified hardware | ASUS Aura USB (onboard + ARGB), Razer Cynosa Lite, SteelSeries Aerox 5 (cable + 2.4 GHz), Arctis Pro Wireless (status/battery), HyperX QuadCast S, **Crucial Ballistix RGB RAM ×4** |
 | Peripheral settings | DPI stages, polling rate, timers, battery, hardware brightness, sidetone/auto-off (partly verified) |
 | RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start. Animated RAM capped at 10 fps (busy-wait cost, see performance.md) |
-| Fans & temperatures | **Read-only monitoring** of the NCT6798D (CPU/motherboard/socket temperature, every fan header) on the Home page; CPU temperature also feeds temperature effects. No fan control yet |
+| Fans & temperatures | Monitoring of the NCT6798D (CPU/motherboard/socket temperature, every fan header) and **fan control** on a Cooling page: BIOS / fixed / curve presets with hard safety limits, verified on hardware |
 | Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, permission review, atomic install/update. **14 official effects + 3 examples live in `EmberSync-Marketplace`** (source, CI and releases); the app only downloads them |
 | Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), **8 official themes in the marketplace**, live editor, contrast validation, 15 s safety revert |
 | Marketplace | GitHub-only (`EmberSync-Marketplace`), verified downloads, **22 official listings** published and installed end-to-end |
 | UI | Polished dashboard, effect gallery with live previews, device pages, top bar; some pages still in the older style |
 | Quality | 130+ automated tests, CI green here (fmt, clippy `-D warnings`, tests, release build) and in the marketplace (plugin tests, WebAssembly build, pack + validate every package) |
-| Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge, fan control |
+| Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge |
 
 ---
 
@@ -37,7 +37,7 @@ start it and everything is just there.
 | 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
 | 6 | **Finish the UI restyle** — Profiles, Settings, Integrations onto the new kit (Layout was rebuilt 2026-12-06: desk canvas, snapping, resize handles, auto-arrange) | Consistent, premium feel everywhere | M |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 8 | **Fan control** (approved 2026-12-06) with the safety plan in §4 | Replace vendor fan tools | M |
+| 8 | **Fan curve editor** — drag curve points (presets work today), pick the temperature source per fan | Fine-grained control | S |
 
 ## 3. Next — the following few weeks
 
@@ -72,7 +72,7 @@ Priority = protocol is documented × we can test it.
 - **Code signing**, so Windows SmartScreen doesn't warn on download — 🟡 needs owner (certificate cost).
 - **Firmware info and update checks** where vendors publish images we may use.
 - **Localisation** (Polish first, since the dev PC runs a Polish Windows), then more languages.
-- **Fan control and curves** — 🟡 needs owner (it writes to the motherboard's fan controller). Plan: per-fan curves from CPU/board temperature, a hard minimum duty (never below 30 %, never stop the CPU fan), restore the BIOS settings on exit, crash or sleep, and a watchdog that hands control back to the BIOS if EmberSync stops responding. USB fan hubs and AIOs as well.
+- **USB fan hubs and AIO coolers** (Corsair Commander, NZXT, Lian Li) — the motherboard fan headers are done.
 - **Sensors without RGB RAM**: today the one-time helper setup is offered when RGB RAM is detected; add an "Enable fan & temperature monitoring" button so every PC can get it.
 - **More monitoring chips**: other Nuvoton NCT67xx and ITE IT86xx/IT87xx (most boards), each verified on real hardware before it is shown.
 - **LCD / screen devices** (AIO screens, keyboard displays).

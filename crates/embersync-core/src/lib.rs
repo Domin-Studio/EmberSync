@@ -15,6 +15,7 @@ pub mod color;
 pub mod config;
 pub mod device;
 pub mod effect;
+pub mod fans;
 pub mod ipc;
 pub mod layout;
 pub mod paths;

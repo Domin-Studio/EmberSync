@@ -1,15 +1,20 @@
-//! Read-only motherboard monitoring (fan speeds, temperatures) for Nuvoton NCT679x Super I/O chips.
+//! Motherboard monitoring (fan speeds, temperatures) and owner-approved fan control for Nuvoton
+//! NCT679x Super I/O chips.
 //!
 //! Access goes through PawnIO's signed `LpcIO` module, which itself only allows the Super I/O
 //! index/data ports, the chip's own I/O blocks and never PCI configuration ports. On top of that,
-//! [`Guarded`] lets through **only** the writes that a read needs:
+//! [`Guarded`] lets through **only**:
 //!
 //! - the standard config-mode enter/exit bytes (`0x87 0x87` / `0xAA`) on the Super I/O index port;
 //! - selecting the hardware-monitor logical device (config register `0x07`);
 //! - the hardware monitor's index register and its bank-select register (`0x4E`, banks 0..=15 or
 //!   `0x80`, the vendor-ID high-byte select).
 //!
-//! Nothing else can be written: no fan control, no clearing of BIOS locks, no other registers.
+//! - fan control: a fan's mode register (0 = manual, or its saved BIOS value) and duty register (at
+//!   least [`min_duty_pct`], or its saved BIOS value), and only after that fan's BIOS bytes were
+//!   saved, so [`restore_fan`] can always hand it back.
+//!
+//! Nothing else can be written: no clearing of BIOS locks, no other registers.
 //! Register map from LibreHardwareMonitor (`Nct677X.cs`) and Linux (`nct6775-core.c`).
 
 use crate::smbus::SmbusError;
@@ -51,6 +56,11 @@ pub struct Guarded<B: IsaBus> {
     sio_port: u16,
     hwm_base: Option<u16>,
     last_index: Option<u8>,
+    bank: u8,
+    /// A single monitor-register write approved by [`Guarded::hwm_write`]: (bank, index, value).
+    approved: Option<(u8, u8, u8)>,
+    /// Per fan: the BIOS mode and duty bytes saved before taking control.
+    saved: [Option<(u8, u8)>; 7],
 }
 
 impl<B: IsaBus> Guarded<B> {
@@ -60,6 +70,9 @@ impl<B: IsaBus> Guarded<B> {
             sio_port: SIO_PORTS[0],
             hwm_base: None,
             last_index: None,
+            bank: 0,
+            approved: None,
+            saved: [None; 7],
         }
     }
 
@@ -76,8 +89,21 @@ impl<B: IsaBus> Guarded<B> {
             self.last_index = Some(value);
             true
         } else if Some(port) == self.hwm_base.map(|b| b + DATA_OFFSET) {
-            // Banks 0..=15, or 0x80 (high-byte select for the vendor-ID register 0x4F).
-            self.last_index == Some(BANK_SELECT) && (value < 0x10 || value == 0x80)
+            if self.last_index == Some(BANK_SELECT) {
+                // Banks 0..=15, or 0x80 (high-byte select for the vendor-ID register 0x4F).
+                let ok = value < 0x10 || value == 0x80;
+                if ok {
+                    self.bank = value;
+                }
+                ok
+            } else {
+                // Only the one write that `hwm_write` approved (fan mode / duty, see there).
+                let ok = self
+                    .last_index
+                    .is_some_and(|i| self.approved == Some((self.bank, i, value)));
+                self.approved = None;
+                ok
+            }
         } else {
             false
         };
@@ -100,6 +126,35 @@ impl<B: IsaBus> Guarded<B> {
         let r = f(self);
         self.bus.unlock();
         r
+    }
+
+    /// Write a fan mode or duty register, only if the fan-control rules allow it:
+    /// - only the mode and duty-command registers of the 7 fans;
+    /// - only after that fan's BIOS values were saved (so they can always be restored);
+    /// - mode: 0 (manual) or the saved value; duty: at least the fan's minimum, or the saved value.
+    fn hwm_write(&mut self, addr: u16, value: u8) -> Result<(), SmbusError> {
+        let fan_mode = FAN_MODE.iter().position(|&a| a == addr);
+        let fan_cmd = FAN_CMD.iter().position(|&a| a == addr);
+        let ok = match (fan_mode, fan_cmd) {
+            (Some(i), _) => self.saved[i].is_some_and(|(m, _)| value == 0 || value == m),
+            (None, Some(i)) => {
+                self.saved[i].is_some_and(|(_, c)| value >= duty_raw(min_duty_pct(i)) || value == c)
+            }
+            _ => false,
+        };
+        if !ok {
+            return Err(refused(&format!(
+                "writing 0x{value:02X} to monitor register 0x{addr:03X}"
+            )));
+        }
+        let base = self
+            .hwm_base
+            .ok_or_else(|| SmbusError::Driver("chip not detected".into()))?;
+        self.port_out(base + ADDR_OFFSET, BANK_SELECT)?;
+        self.port_out(base + DATA_OFFSET, (addr >> 8) as u8)?;
+        self.port_out(base + ADDR_OFFSET, addr as u8)?;
+        self.approved = Some(((addr >> 8) as u8, addr as u8, value));
+        self.port_out(base + DATA_OFFSET, value)
     }
 
     /// One hardware-monitor register (`bank << 8 | index`).
@@ -258,11 +313,15 @@ pub fn temp_c(value: u8, half: bool) -> Option<f32> {
 pub fn read<B: IsaBus>(g: &mut Guarded<B>, chip: &Chip) -> Result<HwSensors, SmbusError> {
     g.locked(|g| {
         let mut fans = Vec::new();
-        for (reg, name) in FANS {
+        for (i, (reg, name)) in FANS.into_iter().enumerate() {
             let rpm = fan_rpm(g.hwm_read(reg)?, g.hwm_read(reg + 1)?);
+            let duty = Some(duty_pct(g.hwm_read(FAN_OUT[i])?));
+            let controlled = g.saved[i].is_some();
             fans.push(FanReading {
                 name: name.into(),
                 rpm,
+                duty,
+                controlled,
             });
         }
         let mut temps: Vec<TempReading> = Vec::new();
@@ -297,6 +356,82 @@ pub fn read<B: IsaBus>(g: &mut Guarded<B>, chip: &Chip) -> Result<HwSensors, Smb
             temps,
         })
     })
+}
+
+// ---------------------------------------------------------------- fan control (owner-approved)
+
+/// Per-fan mode register (0 = manual duty) and duty command register (0..=255), and the current
+/// duty read-back. Identical in LibreHardwareMonitor (`Nct677X.cs`) and Linux (`nct6775`).
+const FAN_MODE: [u16; 7] = [0x102, 0x202, 0x302, 0x802, 0x902, 0xA02, 0xB02];
+const FAN_CMD: [u16; 7] = [0x109, 0x209, 0x309, 0x809, 0x909, 0xA09, 0xB09];
+const FAN_OUT: [u16; 7] = [0x001, 0x003, 0x011, 0x013, 0x015, 0xA09, 0xB09];
+
+/// Lowest duty EmberSync will ever set: the CPU fan (header 2) never below 40 %, others 30 %.
+pub fn min_duty_pct(fan: usize) -> u8 {
+    if fan == 1 { 40 } else { 30 }
+}
+
+fn duty_raw(pct: u8) -> u8 {
+    ((pct.min(100) as u16 * 255 + 50) / 100) as u8
+}
+
+fn duty_pct(raw: u8) -> u8 {
+    ((raw as u16 * 100 + 127) / 255) as u8
+}
+
+/// Index of a fan by its pin name (`CPUFAN` → 1).
+pub fn fan_index(name: &str) -> Option<usize> {
+    FANS.iter().position(|(_, n)| *n == name)
+}
+
+/// Take manual control of one fan at `pct` (clamped to its minimum and 100 %). The BIOS settings
+/// are saved first, so [`restore_fan`] can always hand control back. Returns the applied %.
+pub fn set_fan_duty<B: IsaBus>(g: &mut Guarded<B>, fan: usize, pct: u8) -> Result<u8, SmbusError> {
+    if fan >= FAN_CMD.len() {
+        return Err(refused("fan index"));
+    }
+    let pct = pct.clamp(min_duty_pct(fan), 100);
+    g.locked(|g| {
+        if g.saved[fan].is_none() {
+            let mode = g.hwm_read(FAN_MODE[fan])?;
+            let cmd = g.hwm_read(FAN_CMD[fan])?;
+            g.saved[fan] = Some((mode, cmd));
+            g.hwm_write(FAN_MODE[fan], 0)?;
+        }
+        g.hwm_write(FAN_CMD[fan], duty_raw(pct))?;
+        Ok(pct)
+    })
+}
+
+/// Give one fan back to the BIOS (writes the exact saved mode and duty bytes).
+pub fn restore_fan<B: IsaBus>(g: &mut Guarded<B>, fan: usize) -> Result<(), SmbusError> {
+    let Some((mode, cmd)) = g.saved.get(fan).copied().flatten() else {
+        return Ok(());
+    };
+    g.locked(|g| {
+        g.hwm_write(FAN_MODE[fan], mode)?;
+        g.hwm_write(FAN_CMD[fan], cmd)?;
+        g.saved[fan] = None;
+        Ok(())
+    })
+}
+
+/// Give every fan EmberSync controls back to the BIOS. Tries all, reports the first error.
+pub fn restore_all<B: IsaBus>(g: &mut Guarded<B>) -> Result<(), SmbusError> {
+    let mut first = Ok(());
+    for fan in 0..FAN_CMD.len() {
+        if let Err(e) = restore_fan(g, fan)
+            && first.is_ok()
+        {
+            first = Err(e);
+        }
+    }
+    first
+}
+
+/// Whether EmberSync currently controls each fan.
+pub fn controlled<B: IsaBus>(g: &Guarded<B>) -> [bool; 7] {
+    g.saved.map(|s| s.is_some())
 }
 
 /// Diagnostic for the log: raw temperature-related registers (source selects, monitor values,
@@ -384,6 +519,9 @@ mod tests {
                 (0x2E, 0xAA) => self.config = false,
                 (0x295, v) => self.index = v,
                 (0x296, v) if self.index == BANK_SELECT => self.bank = v,
+                (0x296, v) => {
+                    self.hwm.insert((self.bank as u16) << 8 | self.index as u16, v);
+                }
                 _ => {}
             }
             Ok(())
@@ -538,6 +676,73 @@ mod tests {
         }
         let e = detect(&mut Guarded::new(Other)).unwrap_err().to_string();
         assert!(e.contains("0xC803 is not supported"), "{e}");
+    }
+
+    fn sim_with_bios_fan_settings() -> Guarded<SimChip> {
+        let mut sim = SimChip::nct6798d();
+        // BIOS: CPU fan in Smart Fan mode (0x40) with duty command 0x60.
+        sim.hwm.extend([(0x202, 0x40), (0x209, 0x60)]);
+        Guarded::new(sim)
+    }
+
+    #[test]
+    fn fan_control_saves_then_restores_bios_values() {
+        let mut g = sim_with_bios_fan_settings();
+        let chip = detect(&mut g).unwrap();
+        assert_eq!(set_fan_duty(&mut g, 1, 70).unwrap(), 70);
+        assert_eq!(g.bus.hwm[&0x202], 0, "manual mode");
+        assert_eq!(g.bus.hwm[&0x209], duty_raw(70));
+        assert!(controlled(&g)[1]);
+        assert!(read(&mut g, &chip).unwrap().fans[1].controlled);
+        restore_fan(&mut g, 1).unwrap();
+        assert_eq!(
+            (g.bus.hwm[&0x202], g.bus.hwm[&0x209]),
+            (0x40, 0x60),
+            "exact BIOS bytes back"
+        );
+        assert!(!controlled(&g)[1]);
+    }
+
+    #[test]
+    fn fan_duty_never_below_minimum() {
+        let mut g = sim_with_bios_fan_settings();
+        detect(&mut g).unwrap();
+        assert_eq!(set_fan_duty(&mut g, 1, 0).unwrap(), 40, "CPU fan floor");
+        assert_eq!(set_fan_duty(&mut g, 6, 5).unwrap(), 30, "other fans floor");
+        assert_eq!(g.bus.hwm[&0x209], duty_raw(40));
+        // Even a direct write below the floor is refused by the guard.
+        g.bus.locked = true;
+        assert!(g.hwm_write(0x209, 10).is_err());
+        assert!(g.hwm_write(0xB09, duty_raw(29)).is_err());
+    }
+
+    #[test]
+    fn guard_refuses_writes_to_anything_but_saved_fan_registers() {
+        let mut g = sim_with_bios_fan_settings();
+        detect(&mut g).unwrap();
+        g.bus.locked = true;
+        assert!(g.hwm_write(0x209, 200).is_err(), "not saved yet: no write");
+        assert!(g.hwm_write(0x075, 1).is_err(), "temperature register");
+        assert!(g.hwm_write(0x4B0, 1).is_err(), "tach register");
+        assert!(g.hwm_write(0x028, 0).is_err(), "lock-ish register");
+        g.bus.locked = false;
+        set_fan_duty(&mut g, 1, 50).unwrap();
+        g.bus.locked = true;
+        assert!(
+            g.hwm_write(0x202, 0x10).is_err(),
+            "mode: only 0 or the saved value"
+        );
+        assert!(g.hwm_write(0x102, 0).is_err(), "other fan not saved");
+    }
+
+    #[test]
+    fn restore_all_returns_every_fan() {
+        let mut g = sim_with_bios_fan_settings();
+        detect(&mut g).unwrap();
+        set_fan_duty(&mut g, 1, 60).unwrap();
+        set_fan_duty(&mut g, 6, 60).unwrap();
+        restore_all(&mut g).unwrap();
+        assert_eq!(controlled(&g), [false; 7]);
     }
 
     #[test]
