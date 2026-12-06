@@ -442,25 +442,6 @@ mod tests {
     }
 
     #[test]
-    fn official_marketplace_themes_validate() {
-        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../themes/official");
-        let mut n = 0;
-        for e in std::fs::read_dir(&dir).unwrap() {
-            let path = e.unwrap().path();
-            if !path.is_dir() {
-                continue; // README.md
-            }
-            let bytes = std::fs::read(path.join(THEME_FILE)).unwrap();
-            let t = validate_json(&bytes, "0.1.0").unwrap_or_else(|e| panic!("{e}"));
-            assert!(t.id.starts_with("studio.domin."), "{}", t.id);
-            let pkg = export(&t, None).unwrap();
-            validate_package(&pkg, "0.1.0").unwrap();
-            n += 1;
-        }
-        assert!(n >= 8);
-    }
-
-    #[test]
     fn unreadable_theme_rejected() {
         let mut t = builtin()[0].clone();
         t.palette.text = t.palette.background;

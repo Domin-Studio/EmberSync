@@ -44,7 +44,7 @@ let frames = render_frames::<MyEffect>(&p, &grid(24, 6), 60);    // inspect pixe
 ```
 
 Host functions return `None` natively, which also tests your "permission not granted" path.
-The [official plugins](../../plugins/official/) are complete examples.
+The [official plugins](https://github.com/Domin-Studio/EmberSync-Marketplace/tree/main/plugins/official) in the EmberSync-Marketplace repository are complete examples.
 
 ## Host API (`host`)
 

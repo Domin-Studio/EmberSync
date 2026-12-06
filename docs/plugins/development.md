@@ -10,8 +10,10 @@ Reference material in this repository:
 - [permissions.md](permissions.md) — what each permission allows
 - [architecture.md](architecture.md) — sandbox, lifecycle, ABI
 - [sideloading.md](sideloading.md) — package format and install checks
-- Examples: [`plugins/examples/`](../../plugins/examples) (Aurora, CPU Heat, Audio Bars) and the
-  starter [`plugins/template/`](../../plugins/template)
+- All plugins live in the [EmberSync-Marketplace](https://github.com/Domin-Studio/EmberSync-Marketplace/tree/main) repository: [examples](https://github.com/Domin-Studio/EmberSync-Marketplace/tree/main/plugins/examples)
+  (Aurora, CPU Heat, Audio Bars) and the [14 official plugins](https://github.com/Domin-Studio/EmberSync-Marketplace/tree/main/plugins/official). This app
+  repository only contains the SDK, the sandbox host and the code that downloads plugins.
+- The starter that `ember-dev new` writes is in [`crates/embersync-devtool/template/`](../../crates/embersync-devtool/template)
 
 ## Developing against a local EmberSync checkout
 

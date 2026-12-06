@@ -122,12 +122,9 @@ fn cmd_new(args: &[String]) {
             "[package]\nname = \"{slug}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n[lib]\ncrate-type = [\"cdylib\", \"rlib\"]\n\n[dependencies]\nembersync-plugin-sdk = {sdk}\n\n[profile.release]\nopt-level = \"s\"\nlto = true\npanic = \"abort\"\nstrip = true\n"
         ),
     );
-    w(
-        "src/lib.rs",
-        include_str!("../../../plugins/template/src/lib.rs").into(),
-    );
+    w("src/lib.rs", include_str!("../template/lib.rs").into());
     let mut manifest: serde_json::Value =
-        serde_json::from_str(include_str!("../../../plugins/template/ember-plugin.json")).unwrap_or_default();
+        serde_json::from_str(include_str!("../template/ember-plugin.json")).unwrap_or_default();
     manifest["id"] = id.clone().into();
     manifest["name"] = name.clone().into();
     manifest["effects"][0]["name"] = name.into();

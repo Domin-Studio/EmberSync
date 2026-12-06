@@ -30,21 +30,6 @@ jobs:
         run: cargo test --workspace
       - name: Release build
         run: cargo build --release -p embersync -p embersync-service -p embersync-ctl -p embersync-devtool -p embersync-smbus
-      - name: Plugin tests (native)
-        working-directory: plugins
-        run: cargo test --workspace --target x86_64-pc-windows-msvc
-      - name: Plugins (WebAssembly)
-        working-directory: plugins
-        run: cargo build --release
-      - name: Package and validate every plugin
-        shell: pwsh
-        run: |
-          foreach ($dir in Get-ChildItem plugins\examples, plugins\official -Directory) {
-            target\release\ember-dev.exe pack $dir.FullName -o "$($dir.Name).emberplugin"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-            target\release\ember-dev.exe validate "$($dir.Name).emberplugin"
-            if ($LASTEXITCODE -ne 0) { exit 1 }
-          }
       - name: Binary sizes
         shell: pwsh
         run: Get-ChildItem target\release\*.exe | ForEach-Object { "{0,-28} {1,8:N0} KB" -f $_.Name, ($_.Length / 1KB) }

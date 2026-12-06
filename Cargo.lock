@@ -598,6 +598,7 @@ version = "0.1.0"
 dependencies = [
  "embersync-core",
  "embersync-plugin",
+ "embersync-plugin-sdk",
  "embersync-theme",
  "serde_json",
 ]

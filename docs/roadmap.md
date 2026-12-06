@@ -17,11 +17,11 @@ start it and everything is just there.
 | Peripheral settings | DPI stages, polling rate, timers, battery, hardware brightness, sidetone/auto-off (partly verified) |
 | RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start. Animated RAM capped at 10 fps (busy-wait cost, see performance.md) |
 | Fans & temperatures | **Read-only monitoring** of the NCT6798D (CPU/motherboard/socket temperature, every fan header) on the Home page; CPU temperature also feeds temperature effects. No fan control yet |
-| Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, 3 examples + **14 official effects** ready to publish, permission review, atomic install/update |
-| Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), 8 official marketplace themes ready to publish, live editor, contrast validation, 15 s safety revert |
-| Marketplace | GitHub-only, live catalogue repo (`EmberSync-Marketplace`), verified downloads — **empty so far** |
+| Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, permission review, atomic install/update. **14 official effects + 3 examples live in `EmberSync-Marketplace`** (source, CI and releases); the app only downloads them |
+| Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), **8 official themes in the marketplace**, live editor, contrast validation, 15 s safety revert |
+| Marketplace | GitHub-only (`EmberSync-Marketplace`), verified downloads, **22 official listings** published and installed end-to-end |
 | UI | Polished dashboard, effect gallery with live previews, device pages, top bar; some pages still in the older style |
-| Quality | 115+ automated tests, CI green (fmt, clippy `-D warnings`, tests, release build, WASM plugins) |
+| Quality | 130+ automated tests, CI green here (fmt, clippy `-D warnings`, tests, release build) and in the marketplace (plugin tests, WebAssembly build, pack + validate every package) |
 | Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge, fan control |
 
 ---
@@ -37,8 +37,7 @@ start it and everything is just there.
 | 5 | **Non-blocking setup prompt** — the UI currently freezes while the Windows admin prompt is open | Feels broken for a moment | S |
 | 6 | **Finish the UI restyle** — Layout, Profiles, Settings, Integrations onto the new kit (cards, toggles, segmented tabs) | Consistent, premium feel everywhere | M |
 | 7 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 8 | **Publish the 14 official plugins and 8 themes** as GitHub releases and list them in the marketplace (all packaged and validated) — 🟡 needs owner (releases) | An empty marketplace looks dead | S |
-| 9 | **Merge PR #1 to `main`** — 🟡 needs owner | `cargo install --git …` and `ember-dev new` use `main` | — |
+| 8 | **Fan control** (approved 2026-12-06) with the safety plan in §4 | Replace vendor fan tools | M |
 
 ## 3. Next — the following few weeks
 
@@ -106,18 +105,15 @@ Priority = protocol is documented × we can test it.
 | Razer Cynosa Lite polling rate unavailable | Setting hidden | Investigate the Windows-side query; maybe a different command class |
 | Arctis sidetone/auto-off, Aerox polling/timers/save unverified | Marked experimental | Verify (§2.7) |
 | WLED never tested on hardware | Marked experimental | Needs a WLED controller |
-| `ember-dev new` and the SDK git dependency point at `main` | Don't work until PR #1 is merged | Merge (§2.9) |
 | Running from `D:\Rust\target` with a test config | Not how users will run it | Installer (§2.1) |
 | The UI links the engine for effect previews | Slightly bigger UI binary | Acceptable; revisit if size matters |
 
 ## 7. Decisions needed from the owner 🟡
 
-1. Merge PR #1 into `main`.
-2. Allow publishing GitHub Releases (14 official plugins + 8 themes are packaged and ready; app releases later).
-3. Code-signing certificate: yes/no, and when.
-4. Which hardware to buy or borrow for the next device families (one Logitech mouse and one Corsair device would unlock the most users).
-5. Licence for reusing Ember Player's D3D11 renderer (Ember Player is GPL-3.0; EmberSync is MIT/Apache) — only if we go the D3D11 route.
-6. Fan control: allow EmberSync to write fan speeds (with the safety plan in §4), or keep monitoring only.
+1. App releases (installer, auto-update) when ready — plugin/theme releases and the PR #1 merge were approved and done on 2026-12-06.
+2. Code-signing certificate: yes/no, and when.
+3. Which hardware to buy or borrow for the next device families (one Logitech mouse and one Corsair device would unlock the most users).
+4. Licence for reusing Ember Player's D3D11 renderer (Ember Player is GPL-3.0; EmberSync is MIT/Apache) — only if we go the D3D11 route.
 
 ## 8. How we'll know it's working
 
@@ -129,7 +125,7 @@ Priority = protocol is documented × we can test it.
 | Install to working lighting | < 2 minutes, ≤ 1 admin prompt | Developer build today ❌ (installer pending) |
 | Verified device families | 15+ | 7 |
 | 24 h soak: memory growth | < 1 MB | not measured yet |
-| Marketplace listings | 10+ | 0 |
+| Marketplace listings | 10+ | 22 ✅ |
 
 ## 9. How we work (so the roadmap stays honest)
 
