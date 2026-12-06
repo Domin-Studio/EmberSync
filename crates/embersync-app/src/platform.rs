@@ -196,3 +196,25 @@ pub fn smbus_helper_running() -> bool {
         .open(embersync_core::ipc::smbus::pipe_name())
         .is_ok()
 }
+
+/// System-wide CPU times `(idle, total)` in 100 ns units (for a load % between two samples).
+pub fn cpu_times() -> Option<(u64, u64)> {
+    use windows::Win32::Foundation::FILETIME;
+    use windows::Win32::System::Threading::GetSystemTimes;
+    let (mut idle, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default());
+    unsafe { GetSystemTimes(Some(&mut idle), Some(&mut kernel), Some(&mut user)) }.ok()?;
+    let ft = |f: FILETIME| ((f.dwHighDateTime as u64) << 32) | f.dwLowDateTime as u64;
+    // Kernel time includes idle time.
+    Some((ft(idle), ft(kernel) + ft(user)))
+}
+
+/// Physical memory `(load %, total bytes, available bytes)`.
+pub fn memory() -> Option<(u32, u64, u64)> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut m = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    unsafe { GlobalMemoryStatusEx(&mut m) }.ok()?;
+    Some((m.dwMemoryLoad, m.ullTotalPhys, m.ullAvailPhys))
+}

@@ -16,6 +16,7 @@ pub enum Page {
     Home,
     Devices,
     Cooling,
+    Monitoring,
     Effects,
     Layout,
     Profiles,
@@ -30,6 +31,7 @@ impl Page {
             Page::Home => "Home",
             Page::Devices => "Devices",
             Page::Cooling => "Cooling",
+            Page::Monitoring => "Monitoring",
             Page::Effects => "Effects",
             Page::Layout => "Layout",
             Page::Profiles => "Profiles",
@@ -55,6 +57,7 @@ const NAV: [(&str, &[(Page, &str)]); 3] = [
         &[
             (Page::Devices, icon::DEVICES),
             (Page::Cooling, icon::FAN),
+            (Page::Monitoring, icon::CHART_LINE),
             (Page::Integrations, icon::PLUGS),
         ],
     ),
@@ -110,6 +113,7 @@ pub struct App {
     pub profiles: pages::profiles::State,
     pub integrations: pages::integrations::State,
     pub cooling: pages::cooling::State,
+    pub monitoring: pages::monitoring::State,
     pub market: pages::market::State,
     pub settings: pages::settings::State,
 }
@@ -159,6 +163,7 @@ impl App {
             profiles: Default::default(),
             integrations: Default::default(),
             cooling: Default::default(),
+            monitoring: Default::default(),
             market: Default::default(),
             settings: Default::default(),
         };
@@ -887,6 +892,7 @@ impl eframe::App for App {
             self.style_title_bar();
         }
         self.poll();
+        pages::monitoring::sample(self);
         let ctx = ui.ctx().clone();
         let col = self.colors.clone();
         egui::Panel::left("nav")
@@ -939,6 +945,7 @@ impl eframe::App for App {
                     Page::Profiles => pages::profiles::show(self, ui),
                     Page::Integrations => pages::integrations::show(self, ui),
                     Page::Cooling => pages::cooling::show(self, ui),
+                    Page::Monitoring => pages::monitoring::show(self, ui),
                     Page::Marketplace => pages::market::show(self, ui),
                     Page::Settings => pages::settings::show(self, ui),
                 }
@@ -950,6 +957,7 @@ impl eframe::App for App {
         // drawn while the window is minimised.
         let next = match self.page {
             Page::Home | Page::Effects | Page::Layout => 33,
+            Page::Monitoring | Page::Cooling => 500,
             _ => 1000,
         };
         ctx.request_repaint_after(Duration::from_millis(next));

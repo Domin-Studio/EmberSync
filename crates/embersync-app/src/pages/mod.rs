@@ -5,6 +5,7 @@ pub mod home;
 pub mod integrations;
 pub mod layout;
 pub mod market;
+pub mod monitoring;
 pub mod profiles;
 pub mod settings;
 
