@@ -187,10 +187,132 @@ pub fn color_button(ui: &mut Ui, color: &mut Rgb) -> bool {
     changed
 }
 
+/// Inline colour editor: swatch (opens the full picker), hex field, and hue / saturation /
+/// brightness sliders drawn as gradients. Returns true if the colour changed.
+pub fn color_editor(ui: &mut Ui, col: &Colors, key: &str, c: &mut Rgb) -> bool {
+    use egui::ecolor::Hsva;
+    let mut changed = false;
+    let hsva0 = Hsva::from_srgb([c.r, c.g, c.b]);
+    // Keep hue/saturation while the colour is grey or black (HSV loses them).
+    let id = ui.make_persistent_id(("color-hs", key));
+    let (mut h, mut s, mut v) = (hsva0.h, hsva0.s, hsva0.v);
+    if let Some((ph, ps)) = ui.data(|d| d.get_temp::<(f32, f32)>(id))
+        && (s < 0.01 || v < 0.01)
+    {
+        h = ph;
+        if v < 0.01 {
+            s = ps;
+        }
+    }
+    ui.horizontal(|ui| {
+        changed |= color_button(ui, c);
+        let mut hex = format!("#{:02X}{:02X}{:02X}", c.r, c.g, c.b);
+        let r = ui.add(
+            egui::TextEdit::singleline(&mut hex)
+                .desired_width(84.0)
+                .font(egui::TextStyle::Monospace),
+        );
+        if r.changed()
+            && let Some(rgb) = parse_hex(&hex)
+        {
+            *c = rgb;
+            changed = true;
+        }
+    });
+    if changed {
+        let n = Hsva::from_srgb([c.r, c.g, c.b]);
+        (h, s, v) = (n.h, n.s, n.v);
+    }
+    let w = ui.available_width().max(120.0);
+    let mut edited = false;
+    edited |= gradient_slider(ui, col, "Hue", w, &mut h, |t| Hsva::new(t, 1.0, 1.0, 1.0).into());
+    edited |= gradient_slider(ui, col, "Saturation", w, &mut s, |t| {
+        Hsva::new(h, t, v.max(0.35), 1.0).into()
+    });
+    edited |= gradient_slider(ui, col, "Brightness", w, &mut v, |t| {
+        Hsva::new(h, s, t, 1.0).into()
+    });
+    if edited {
+        let [r, g, b] = Hsva::new(h, s, v, 1.0).to_srgb();
+        *c = Rgb::new(r, g, b);
+        changed = true;
+    }
+    ui.data_mut(|d| d.insert_temp(id, (h, s)));
+    changed
+}
+
+fn parse_hex(s: &str) -> Option<Rgb> {
+    let s = s.trim().trim_start_matches('#');
+    if s.len() != 6 {
+        return None;
+    }
+    let v = u32::from_str_radix(s, 16).ok()?;
+    Some(Rgb::new((v >> 16) as u8, (v >> 8) as u8, v as u8))
+}
+
+/// A labelled 0..=1 slider whose track is a colour gradient (`at(t)` gives the colour at t).
+fn gradient_slider(
+    ui: &mut Ui,
+    col: &Colors,
+    label: &str,
+    w: f32,
+    value: &mut f32,
+    at: impl Fn(f32) -> Color32,
+) -> bool {
+    ui.label(RichText::new(label).size(11.5).color(col.muted));
+    let (rect, resp) = ui.allocate_exact_size(vec2(w, 14.0), Sense::click_and_drag());
+    let track = rect.shrink2(vec2(7.0, 3.0));
+    let p = ui.painter();
+    let mut mesh = egui::Mesh::default();
+    let steps = 24;
+    for i in 0..steps {
+        let (t0, t1) = (i as f32 / steps as f32, (i + 1) as f32 / steps as f32);
+        let x0 = track.left() + t0 * track.width();
+        let x1 = track.left() + t1 * track.width();
+        let base = mesh.vertices.len() as u32;
+        for (x, y, c) in [
+            (x0, track.top(), at(t0)),
+            (x1, track.top(), at(t1)),
+            (x1, track.bottom(), at(t1)),
+            (x0, track.bottom(), at(t0)),
+        ] {
+            mesh.colored_vertex(egui::pos2(x, y), c);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+    p.add(egui::Shape::mesh(mesh));
+    p.rect_stroke(
+        track,
+        4.0,
+        Stroke::new(1.0, col.border),
+        egui::StrokeKind::Outside,
+    );
+    let mut changed = false;
+    if (resp.dragged() || resp.clicked())
+        && let Some(pos) = resp.interact_pointer_pos()
+    {
+        *value = ((pos.x - track.left()) / track.width()).clamp(0.0, 1.0);
+        changed = true;
+    }
+    let knob = egui::pos2(
+        track.left() + value.clamp(0.0, 1.0) * track.width(),
+        track.center().y,
+    );
+    p.circle_filled(knob, 7.0, at(*value));
+    p.circle_stroke(knob, 7.0, Stroke::new(2.0, Color32::WHITE));
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    ui.add_space(2.0);
+    changed
+}
+
 /// Editor for one effect parameter. Returns true if the value changed.
 pub fn param_editor(ui: &mut Ui, col: &Colors, d: &ParamDescriptor, v: &mut ParamValue) -> bool {
     let mut changed = false;
     ui.label(RichText::new(&d.label).size(13.0).color(col.muted));
+    if let (ParamKind::Color, ParamValue::Color(c)) = (&d.kind, &mut *v) {
+        return color_editor(ui, col, &d.key, c);
+    }
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().slider_width = (ui.available_width() - 70.0).max(120.0);
         match (&d.kind, &mut *v) {

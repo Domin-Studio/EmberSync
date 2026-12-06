@@ -392,3 +392,33 @@ pub fn card_frame(col: &Colors, selected: bool) -> egui::Frame {
         .corner_radius(col.radius.saturating_add(4))
         .inner_margin(16.0)
 }
+
+/// A gap-free pixel canvas (the big effect view and gallery thumbnails): the colours are uploaded as
+/// a tiny texture and drawn as one rounded image with crisp (nearest) scaling.
+pub fn pixel_canvas(ui: &Ui, key: &str, rect: Rect, cols: usize, rows: usize, colors: &[Rgb], radius: u8) {
+    if cols == 0 || rows == 0 {
+        return;
+    }
+    let mut bytes = Vec::with_capacity(cols * rows * 3);
+    for i in 0..cols * rows {
+        let c = colors.get(i).copied().unwrap_or(Rgb::BLACK);
+        bytes.extend_from_slice(&[c.r, c.g, c.b]);
+    }
+    let image = egui::ColorImage::from_rgb([cols, rows], &bytes);
+    let id = egui::Id::NULL.with(("pixel-canvas", key));
+    let opts = egui::TextureOptions::NEAREST;
+    let tex = match ui.ctx().data_mut(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        Some(mut t) => {
+            t.set(image, opts);
+            t
+        }
+        None => {
+            let t = ui.ctx().load_texture(key, image, opts);
+            ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+            t
+        }
+    };
+    egui::Image::new((tex.id(), rect.size()))
+        .corner_radius(radius)
+        .paint_at(ui, rect);
+}
