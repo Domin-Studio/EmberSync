@@ -8,38 +8,26 @@ use embersync_core::device::SupportLevel;
 use embersync_core::effect::{ParamDescriptor, ParamKind, ParamValue};
 use embersync_core::settings::{DpiStages, SettingDescriptor, SettingKind, SettingValue};
 
-pub fn rgb32(c: Rgb) -> Color32 {
-    Color32::from_rgb(c.r, c.g, c.b)
-}
-
+/// The EmberSync mark (same art as the window and tray icon), cached as a texture.
 pub fn logo(ui: &mut Ui, size: f32) {
     let (rect, _) = ui.allocate_exact_size(vec2(size, size), Sense::hover());
-    let p = ui.painter();
-    let center = rect.center();
-    let n = 36;
-    for i in 0..n {
-        let a0 = i as f32 / n as f32 * std::f32::consts::TAU;
-        let a1 = (i + 1) as f32 / n as f32 * std::f32::consts::TAU;
-        let col = embersync_core::color::sample_palette(
-            &[
-                Rgb::EMBER_CYAN,
-                Rgb::EMBER_PURPLE,
-                Rgb::EMBER_MAGENTA,
-                Rgb::EMBER_CYAN,
-            ],
-            i as f32 / n as f32,
-            false,
-        );
-        let r = size * 0.42;
-        p.line_segment(
-            [
-                center + vec2(a0.cos(), a0.sin()) * r,
-                center + vec2(a1.cos(), a1.sin()) * r,
-            ],
-            Stroke::new(size * 0.12, rgb32(col)),
-        );
-    }
-    p.circle_filled(center, size * 0.14, Color32::from_rgb(0xFF, 0x8A, 0x3D));
+    let id = egui::Id::NULL.with("embersync-logo");
+    let tex = match ui.ctx().data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        Some(t) => t,
+        None => {
+            let px = 128;
+            let img = egui::ColorImage::from_rgba_unmultiplied(
+                [px, px],
+                &embersync_core::brand::icon_rgba(px as u32),
+            );
+            let t = ui
+                .ctx()
+                .load_texture("embersync-logo", img, egui::TextureOptions::LINEAR);
+            ui.ctx().data_mut(|d| d.insert_temp(id, t.clone()));
+            t
+        }
+    };
+    egui::Image::new((tex.id(), rect.size())).paint_at(ui, rect);
 }
 
 #[allow(dead_code)]

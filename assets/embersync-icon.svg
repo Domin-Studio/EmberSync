@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>EmberSync</title>
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="72%">
+      <stop offset="0" stop-color="#2A0603"/>
+      <stop offset="1" stop-color="#070101"/>
+    </radialGradient>
+    <linearGradient id="ember" gradientUnits="userSpaceOnUse" x1="0" y1="170" x2="0" y2="880">
+      <stop offset="0" stop-color="#FBB91A"/>
+      <stop offset="0.5" stop-color="#EE6A1C"/>
+      <stop offset="1" stop-color="#D4122E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="224" fill="url(#bg)"/>
+  <!-- sync: two arcs chasing each other around the flame -->
+  <g fill="none" stroke="url(#ember)" stroke-width="54" stroke-linecap="round">
+    <path d="M196,404 A336,336 0 0 1 778,312"/>
+    <path d="M828,632 A336,336 0 0 1 246,724"/>
+  </g>
+  <g fill="url(#ember)">
+    <path d="M778,312 L842,262 L862,398 L730,370 Z"/>
+    <path d="M246,724 L182,774 L162,638 L294,666 Z"/>
+  </g>
+  <!-- ember flame with a hollow core -->
+  <path transform="translate(512 482) scale(1.15) translate(-512 -476)" fill="url(#ember)" fill-rule="evenodd" d="M512,262 C566,334 650,394 650,520 C650,616 590,690 512,690 C434,690 374,616 374,520 C374,452 410,416 432,372 C444,420 462,444 488,452 C474,392 482,326 512,262 Z M512,520 C544,560 560,590 560,622 C560,654 540,676 512,676 C484,676 464,654 464,622 C464,590 482,560 512,520 Z"/>
+</svg>

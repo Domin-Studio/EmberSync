@@ -14,8 +14,10 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+png = "0.17"
 
 [dev-dependencies]
+resvg = "0.45"
 tempfile.workspace = true
 
 [lints]

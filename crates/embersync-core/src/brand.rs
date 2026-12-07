@@ -1,70 +1,86 @@
-//! Procedural EmberSync mark (used for the tray icon, window icon and generated `.ico`), so no
-//! binary art or resource compiler is needed. A gradient ring (cyan → purple → magenta) around an
-//! ember dot on a dark rounded tile.
+//! The EmberSync mark (window, tray and `.ico` icons, and the logo in the app). Drawn in
+//! `assets/embersync-icon.svg` in the same style as the other Ember apps — a flame inside two
+//! sync arrows in the ember gradient on a dark ember tile — and rendered to PNGs by
+//! `cargo run -p embersync-core --example render_icon`.
 
-use crate::Rgb;
-use crate::color::sample_palette;
+const PNGS: [(u32, &[u8]); 7] = [
+    (16, include_bytes!("../../../assets/icon/embersync-16.png")),
+    (24, include_bytes!("../../../assets/icon/embersync-24.png")),
+    (32, include_bytes!("../../../assets/icon/embersync-32.png")),
+    (48, include_bytes!("../../../assets/icon/embersync-48.png")),
+    (64, include_bytes!("../../../assets/icon/embersync-64.png")),
+    (128, include_bytes!("../../../assets/icon/embersync-128.png")),
+    (256, include_bytes!("../../../assets/icon/embersync-256.png")),
+];
 
-/// RGBA pixels (row-major, top-down) of the EmberSync mark at `size`×`size`.
+fn decode(bytes: &[u8]) -> Option<(u32, Vec<u8>)> {
+    let mut dec = png::Decoder::new(std::io::Cursor::new(bytes));
+    dec.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = dec.read_info().ok()?;
+    let mut buf = vec![0; reader.output_buffer_size()];
+    let info = reader.next_frame(&mut buf).ok()?;
+    buf.truncate(info.buffer_size());
+    let rgba = match info.color_type {
+        png::ColorType::Rgba => buf,
+        png::ColorType::Rgb => buf.chunks(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
+        _ => return None,
+    };
+    Some((info.width, rgba))
+}
+
+/// RGBA pixels (row-major, top-down, straight alpha) of the EmberSync mark at `size`×`size`.
+/// Uses the exact embedded size when there is one, otherwise box-downsamples the next larger.
 pub fn icon_rgba(size: u32) -> Vec<u8> {
+    let size = size.max(1);
+    let (src_size, bytes) = PNGS
+        .iter()
+        .find(|(s, _)| *s >= size)
+        .copied()
+        .unwrap_or(PNGS[PNGS.len() - 1]);
+    let Some((w, src)) = decode(bytes) else {
+        return vec![0; (size * size * 4) as usize];
+    };
+    debug_assert_eq!(w, src_size);
+    if w == size {
+        return src;
+    }
+    // Area-average downsample (premultiplied, so transparent edges don't darken).
     let mut out = Vec::with_capacity((size * size * 4) as usize);
-    let s = size as f32;
-    let palette = [
-        Rgb::EMBER_CYAN,
-        Rgb::EMBER_PURPLE,
-        Rgb::EMBER_MAGENTA,
-        Rgb::EMBER_CYAN,
-    ];
+    let scale = w as f32 / size as f32;
     for y in 0..size {
         for x in 0..size {
-            // Supersample 4x4 for smooth edges.
-            let (mut r, mut g, mut b, mut a) = (0f32, 0f32, 0f32, 0f32);
-            for sy in 0..4 {
-                for sx in 0..4 {
-                    let px = (x as f32 + (sx as f32 + 0.5) / 4.0) / s;
-                    let py = (y as f32 + (sy as f32 + 0.5) / 4.0) / s;
-                    let (c, alpha) = shade(px, py, &palette);
-                    r += c.r as f32 * alpha;
-                    g += c.g as f32 * alpha;
-                    b += c.b as f32 * alpha;
-                    a += alpha;
+            let (x0, x1) = (
+                (x as f32 * scale) as u32,
+                (((x + 1) as f32 * scale).ceil() as u32).min(w),
+            );
+            let (y0, y1) = (
+                (y as f32 * scale) as u32,
+                (((y + 1) as f32 * scale).ceil() as u32).min(w),
+            );
+            let (mut r, mut g, mut b, mut a, mut n) = (0f32, 0f32, 0f32, 0f32, 0f32);
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let i = ((sy * w + sx) * 4) as usize;
+                    let al = src[i + 3] as f32 / 255.0;
+                    r += src[i] as f32 * al;
+                    g += src[i + 1] as f32 * al;
+                    b += src[i + 2] as f32 * al;
+                    a += al;
+                    n += 1.0;
                 }
             }
-            let n = 16.0;
             let (r, g, b) = if a > 0.0 {
                 (r / a, g / a, b / a)
             } else {
                 (0.0, 0.0, 0.0)
             };
-            out.extend_from_slice(&[r as u8, g as u8, b as u8, (a / n * 255.0) as u8]);
+            out.extend_from_slice(&[r as u8, g as u8, b as u8, (a / n.max(1.0) * 255.0).round() as u8]);
         }
     }
     out
 }
 
-fn shade(x: f32, y: f32, palette: &[Rgb]) -> (Rgb, f32) {
-    // Rounded square tile.
-    let (dx, dy) = ((x - 0.5).abs(), (y - 0.5).abs());
-    let r = 0.22;
-    let qx = (dx - (0.5 - r)).max(0.0);
-    let qy = (dy - (0.5 - r)).max(0.0);
-    if (qx * qx + qy * qy).sqrt() > r {
-        return (Rgb::BLACK, 0.0);
-    }
-    let tile = Rgb::new(0x10, 0x0E, 0x1A);
-    let (cx, cy) = (x - 0.5, y - 0.5);
-    let d = (cx * cx + cy * cy).sqrt();
-    let angle = cy.atan2(cx) / std::f32::consts::TAU + 0.5;
-    if (0.24..=0.36).contains(&d) {
-        return (sample_palette(palette, angle, false), 1.0);
-    }
-    if d < 0.13 {
-        return (Rgb::new(0xFF, 0x8A, 0x3D).lerp(Rgb::EMBER_MAGENTA, d / 0.13), 1.0);
-    }
-    (tile, 1.0)
-}
-
-/// Encode a multi-size `.ico` (PNG-less, 32-bit BMP entries) from the procedural mark.
+/// Encode a multi-size `.ico` (32-bit BMP entries) from the mark.
 pub fn ico_file(sizes: &[u32]) -> Vec<u8> {
     let mut dir = Vec::new();
     let mut data = Vec::new();
@@ -112,6 +128,16 @@ mod tests {
         assert_eq!(px[3], 0, "corner transparent");
         let c = ((16 * 32 + 16) * 4) as usize;
         assert_eq!(px[c + 3], 255, "centre opaque");
+    }
+
+    #[test]
+    fn every_size_decodes_including_downsampled_ones() {
+        for s in [16, 20, 32, 40, 64, 96, 256] {
+            let px = icon_rgba(s);
+            assert_eq!(px.len(), (s * s * 4) as usize, "{s}");
+            let c = (((s / 2) * s + s / 2) * 4) as usize;
+            assert!(px[c + 3] > 200, "centre opaque at {s}");
+        }
     }
 
     #[test]

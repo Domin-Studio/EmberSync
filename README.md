@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/icon/embersync-128.png" width="112" alt="EmberSync"></p>
+
 # EmberSync
 
 **One lightweight, free app for your PC's RGB lighting and peripherals.** Written in Rust by Domin Studio.
