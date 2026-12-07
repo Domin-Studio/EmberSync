@@ -26,7 +26,7 @@ pub enum Page {
 }
 
 impl Page {
-    fn title(self) -> &'static str {
+    pub fn title(self) -> &'static str {
         match self {
             Page::Home => "Home",
             Page::Devices => "Devices",
@@ -103,7 +103,7 @@ pub struct App {
     /// Service private memory samples (MB), one per state refresh, for the dashboard sparkline.
     pub mem_history: VecDeque<f32>,
     /// Brightness to restore when the power toggle turns lighting back on.
-    last_brightness: u8,
+    pub last_brightness: u8,
     title_bar_styled: bool,
     /// First-run check for RGB RAM that needs the one-time setup (done once per launch).
     ram_auto_checked: bool,
@@ -115,6 +115,7 @@ pub struct App {
     pub cooling: pages::cooling::State,
     pub monitoring: pages::monitoring::State,
     pub welcome_step: usize,
+    pub palette: pages::palette::State,
     pub market: pages::market::State,
     pub settings: pages::settings::State,
 }
@@ -166,6 +167,7 @@ impl App {
             cooling: Default::default(),
             monitoring: Default::default(),
             welcome_step: 0,
+            palette: Default::default(),
             market: Default::default(),
             settings: Default::default(),
         };
@@ -530,6 +532,23 @@ impl App {
                         }
                     });
                 ui.label(RichText::new("Profile").size(12.0).color(col.muted));
+                ui.add_space(16.0);
+                let search = ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(format!("{}  Search   Ctrl K", icon::MAGNIFYING_GLASS))
+                                .size(12.5)
+                                .color(col.muted),
+                        )
+                        .fill(col.surface)
+                        .stroke(Stroke::new(1.0, col.border))
+                        .corner_radius(CornerRadius::same(16)),
+                    )
+                    .on_hover_text("Jump to a page, effect, device or profile");
+                if search.clicked() {
+                    self.palette.open = true;
+                    self.palette.opened_at = Some(std::time::Instant::now());
+                }
             });
         });
         ui.add_space(16.0);
@@ -955,6 +974,7 @@ impl eframe::App for App {
         pages::market::modals(self, &ctx);
         pages::market::installed_prompt(self, &ctx);
         pages::welcome::show(self, &ctx);
+        pages::palette::show(self, &ctx);
         self.theme_trial_ui(&ctx);
         self.toasts_ui(&ctx);
         // Live pages animate at ~30 fps; everything else refreshes once per second. Nothing is

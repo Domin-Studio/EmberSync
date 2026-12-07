@@ -45,7 +45,7 @@ prompt.
 
 | # | Next | Notes |
 |---|---|---|
-| 1 | **Command palette** (Ctrl+K): jump to any page, effect, device or setting | Power users |
+| ✅ | **Command palette** (Ctrl+K or the Search button) — shipped 2026-12-07 | Pages, effects, devices, profiles and actions (pause, next, lights on/off) |
 | 2 | **Effect canvas modes**: "Effect preview" ↔ "My devices" toggle on the big canvas | See the effect vs. see your desk |
 | 3 | **Monitoring widgets you can add/remove and reorder** | Like the reference "Add widget" |
 | 4 | **Device images** (simple vector silhouettes per kind) in Devices and Layout | Recognisable at a glance |
