@@ -19,6 +19,8 @@ pub struct UiConfig {
     pub nav_collapsed: bool,
     /// ARGB channel components per `device/zone` (name, LEDs); the total is sent as the LED count.
     pub components: std::collections::BTreeMap<String, Vec<(String, u16)>>,
+    /// The first-run welcome was completed or skipped.
+    pub welcomed: bool,
 }
 
 impl Default for UiConfig {
@@ -29,6 +31,7 @@ impl Default for UiConfig {
             ram_setup_declined: false,
             nav_collapsed: false,
             components: Default::default(),
+            welcomed: false,
         }
     }
 }

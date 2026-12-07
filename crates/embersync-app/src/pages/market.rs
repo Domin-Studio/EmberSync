@@ -54,6 +54,8 @@ pub struct State {
     log_for: Option<(String, Vec<String>)>,
     editor: Option<embersync_theme::Theme>,
     previewing: bool,
+    /// Just-installed plugin: (name, first effect id) for the "try it now?" prompt.
+    just_installed: Option<(String, Option<String>)>,
 }
 
 fn plugins_root() -> std::path::PathBuf {
@@ -244,6 +246,9 @@ fn browse(app: &mut App, ui: &mut egui::Ui, kind: CatalogueKind) {
                 Sort::Name => list.sort_by_key(|e| e.name.to_lowercase()),
                 Sort::Recent => list.sort_by(|a, b| b.release.published.cmp(&a.release.published)),
                 Sort::Stars => list.sort_by_key(|e| std::cmp::Reverse(e.stars.unwrap_or(0))),
+            }
+            if app.market.query.is_empty() && app.market.category.is_none() && list.len() >= 2 {
+                spotlight(app, ui, kind, &list);
             }
             if cat.entries.is_empty() {
                 let what = if kind == CatalogueKind::Plugins {
@@ -651,7 +656,13 @@ pub fn modals(app: &mut App, ctx: &egui::Context) {
                     enabled: true,
                 });
                 app.refresh_effects();
-                app.toast(format!("{} installed", review.v.manifest.name));
+                let first = review
+                    .v
+                    .manifest
+                    .effects
+                    .first()
+                    .map(|e| format!("plugin:{}/{}", id, e.id));
+                app.market.just_installed = Some((review.v.manifest.name.clone(), first));
             }
             Err(e) => app.toast_err(format!("Install failed: {e}")),
         }
@@ -1127,4 +1138,145 @@ fn developer(app: &mut App, ui: &mut egui::Ui) {
             });
         });
     });
+}
+
+/// Two large "spotlight" banners above the list (rotating daily through verified listings).
+fn spotlight(app: &mut App, ui: &mut egui::Ui, kind: CatalogueKind, list: &[&Entry]) {
+    let col = app.colors.clone();
+    let mut picks: Vec<&&Entry> = list
+        .iter()
+        .filter(|e| e.featured || e.status == ListingStatus::Verified)
+        .collect();
+    if picks.len() < 2 {
+        return;
+    }
+    let day = (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+        / 86_400) as usize;
+    let n = picks.len();
+    picks.rotate_left((day * 2) % n);
+    let w = (ui.available_width() - 14.0) / 2.0;
+    ui.horizontal_top(|ui| {
+        ui.spacing_mut().item_spacing.x = 14.0;
+        for (i, e) in picks.iter().take(2).enumerate() {
+            let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 150.0), egui::Sense::click());
+            let p = ui.painter();
+            let stops = if i == 0 {
+                [col.accent, col.accent2, col.accent3]
+            } else {
+                [col.accent3, col.accent2, col.accent]
+            };
+            crate::kit::gradient_rect(p, rect, &stops);
+            // Darken towards the text side so it stays readable on any theme.
+            let mut mesh = egui::Mesh::default();
+            let (a, b) = (col.bg.gamma_multiply(0.92), col.bg.gamma_multiply(0.35));
+            mesh.colored_vertex(rect.left_top(), a);
+            mesh.colored_vertex(rect.right_top(), b);
+            mesh.colored_vertex(rect.right_bottom(), b);
+            mesh.colored_vertex(rect.left_bottom(), a);
+            mesh.add_triangle(0, 1, 2);
+            mesh.add_triangle(0, 2, 3);
+            p.add(egui::Shape::mesh(mesh));
+            let hover = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+            p.rect_stroke(
+                rect,
+                14,
+                egui::Stroke::new(1.0 + hover, col.border.gamma_multiply(1.0 + hover)),
+                egui::StrokeKind::Inside,
+            );
+            let x = rect.left() + 22.0;
+            let chip = egui::Rect::from_min_size(egui::pos2(x, rect.top() + 18.0), egui::vec2(86.0, 22.0));
+            p.rect_filled(chip, 11.0, col.bg.gamma_multiply(0.8));
+            p.text(
+                chip.center(),
+                egui::Align2::CENTER_CENTER,
+                format!("{}  Spotlight", icon::STAR),
+                crate::kit::semibold(11.0),
+                col.warning,
+            );
+            p.text(
+                egui::pos2(x, rect.top() + 62.0),
+                egui::Align2::LEFT_CENTER,
+                &e.name,
+                crate::kit::bold(24.0),
+                col.text,
+            );
+            let galley = p.layout(
+                e.description.clone(),
+                egui::FontId::proportional(12.5),
+                col.text.gamma_multiply(0.85),
+                w * 0.62,
+            );
+            p.galley(egui::pos2(x, rect.top() + 82.0), galley, col.text);
+            let what = if kind == CatalogueKind::Plugins {
+                "View effect"
+            } else {
+                "View theme"
+            };
+            let btn = egui::Rect::from_min_size(
+                egui::pos2(rect.right() - 128.0, rect.bottom() - 46.0),
+                egui::vec2(106.0, 30.0),
+            );
+            p.rect_filled(btn, 15.0, col.bg.gamma_multiply(0.85));
+            p.rect_stroke(
+                btn,
+                15.0,
+                egui::Stroke::new(1.0, col.text.gamma_multiply(0.6)),
+                egui::StrokeKind::Inside,
+            );
+            p.text(
+                btn.center(),
+                egui::Align2::CENTER_CENTER,
+                what,
+                crate::kit::semibold(12.5),
+                col.text,
+            );
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                app.market.detail = Some((kind, e.id.clone()));
+            }
+        }
+    });
+    ui.add_space(14.0);
+}
+
+/// "X installed — try it now?" after a plugin install.
+pub fn installed_prompt(app: &mut App, ctx: &egui::Context) {
+    let Some((name, effect)) = app.market.just_installed.clone() else {
+        return;
+    };
+    let col = app.colors.clone();
+    let mut close = false;
+    let frame = egui::Frame::new()
+        .fill(col.surface)
+        .stroke(egui::Stroke::new(1.0, col.border))
+        .corner_radius(16.0)
+        .inner_margin(24.0);
+    egui::Modal::new(egui::Id::NULL.with("just-installed"))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(380.0);
+            ui.label(crate::kit::h(format!("{name} installed"), 20.0, col.text));
+            ui.label(RichText::new("It's ready on all your devices. Want to try it now?").color(col.muted));
+            ui.add_space(14.0);
+            ui.horizontal(|ui| {
+                if let Some(id) = &effect
+                    && crate::kit::primary(ui, &col, &format!("{}  Use it now", icon::SPARKLE)).clicked()
+                {
+                    if let Some(st) = app.state.clone() {
+                        let mut lighting = st.lighting;
+                        lighting.base = embersync_core::effect::EffectSpec::new(id);
+                        app.send(Request::SetLighting { lighting });
+                    }
+                    app.go(crate::app::Page::Effects);
+                    close = true;
+                }
+                if crate::kit::ghost(ui, &col, "Later").clicked() {
+                    close = true;
+                }
+            });
+        });
+    if close {
+        app.market.just_installed = None;
+    }
 }

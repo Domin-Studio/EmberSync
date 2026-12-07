@@ -1,9 +1,9 @@
 # EmberSync roadmap
 
-Living document. Last updated **2026-12-06**. Owner decisions are marked **🟡 needs owner**.
+Living document. Last updated **2026-12-07**. Owner decisions are marked **🟡 needs owner**.
 
-**Goal:** one free, lightweight app that replaces every vendor RGB and peripheral tool, where you
-start it and everything is just there.
+**Goal:** one free, lightweight app that replaces every vendor RGB, fan and peripheral tool, at
+least as polished as SignalRGB, where you start it and everything is just there.
 
 ---
 
@@ -11,123 +11,126 @@ start it and everything is just there.
 
 | Area | State |
 |---|---|
-| Core | Background service (≈3 MB private memory, 0 % CPU when static), separate UI, crash-safe config, profiles, auto-switch per app |
-| Lighting engine | 14 effects, synchronised canvas, per-device/zone overrides, ~30 fps on real hardware, per-device I/O workers |
-| Verified hardware | ASUS Aura USB (onboard + ARGB), Razer Cynosa Lite, SteelSeries Aerox 5 (cable + 2.4 GHz), Arctis Pro Wireless (status/battery), HyperX QuadCast S, **Crucial Ballistix RGB RAM ×4** |
+| Core | Background service (≈4 MB private memory, 0 % CPU when static or paused), separate UI, crash-safe config with backups, profiles, auto-switch per app, reset to defaults |
+| Lighting engine | 14 built-in effects + 17 plugin effects, synchronised canvas, per-device/zone overrides, ~30 fps, per-device I/O workers |
+| Playback | Pause (zero CPU), next / previous / shuffle, rotation timer that runs with the window closed, favourites |
+| Verified hardware | ASUS Aura USB (onboard + ARGB), Razer Cynosa Lite, SteelSeries Aerox 5 (cable + 2.4 GHz), Arctis Pro Wireless (status/battery), HyperX QuadCast S, Crucial Ballistix RGB RAM ×4, Nuvoton NCT6798D fans + temperatures |
+| Cooling | Monitoring + fan control: BIOS / fixed / curve (presets + draggable editor), hard safety limits, lease watchdog — verified on hardware |
+| Monitoring | Gauges and 2-minute charts: CPU temperature, CPU load, memory, fans, EmberSync's own memory |
 | Peripheral settings | DPI stages, polling rate, timers, battery, hardware brightness, sidetone/auto-off (partly verified) |
-| RAM | Automatic: detected from SMBIOS → one admin prompt → PawnIO + logon task → works every start. Animated RAM capped at 10 fps (busy-wait cost, see performance.md) |
-| Fans & temperatures | Monitoring of the NCT6798D (CPU/motherboard/socket temperature, every fan header) and **fan control** on a Cooling page: BIOS / fixed / curve presets with hard safety limits, verified on hardware |
-| Plugins | Sandboxed WASM effects, SDK with noise/testing helpers, `ember-dev`, permission review, atomic install/update. **14 official effects + 3 examples live in `EmberSync-Marketplace`** (source, CI and releases); the app only downloads them |
-| Themes | 8 built-ins (incl. High Contrast and Colour-Blind Friendly), **8 official themes in the marketplace**, live editor, contrast validation, 15 s safety revert |
-| Marketplace | GitHub-only (`EmberSync-Marketplace`), verified downloads, **22 official listings** published and installed end-to-end |
-| UI | Polished dashboard, effect gallery with live previews, device pages, top bar; some pages still in the older style |
-| Quality | 130+ automated tests, CI green here (fmt, clippy `-D warnings`, tests, release build) and in the marketplace (plugin tests, WebAssembly build, pack + validate every package) |
-| Not started | Installer, auto-update, game integrations, macros/remapping, GPU RGB, OpenRGB bridge |
+| Plugins & themes | Sandboxed WASM plugins, SDK, `ember-dev`; 8 built-in themes (incl. High Contrast, Colour-Blind Friendly) |
+| Marketplace | `EmberSync-Marketplace`: one folder per plugin/theme, PR → CI builds → merged = live in the app. 25 listings |
+| UI | Now-playing bar, big live effect canvas, settings cards with colour editor, Layout editor, Monitoring, Cooling, Device inspector, Settings categories |
+| Quality | 144 automated tests, CI green in both repos |
 
 ---
 
 ## 2. Now — next steps, in order
 
-| # | Task | Why | Effort |
+| # | Task | Why | Size |
 |---|---|---|---|
-| 1 | **One-click installer** (per-user, no admin: copies to `%LOCALAPPDATA%\Programs\EmberSync`, Start-menu entry, start-with-Windows on, launches the app) | "Start the app and everything is there" needs a real install, not a build folder | M |
-| 2 | **Move from the test config to the real one** and run EmberSync as the daily driver for a week | Real-world bugs only show up in daily use | S |
-| 3 | **24-hour soak test** (`embersync-ctl stats 86400`) — memory trend, handle count, device reconnects | Prove "no leaks, safe to run forever" | S |
-| 4 | **RAM: one helper call per frame for all sticks** (the Eco / Balanced / Smooth refresh setting shipped 2026-12-06). Animated RAM costs ~17 % of one core in the helper because PawnIO busy-waits on the SMBus | Lightweight promise | S |
-| 5 | **UI consistency pass** — Devices and Marketplace details onto the newest kit; keyboard navigation everywhere (Layout, Profiles, Settings, Integrations and Cooling were rebuilt 2026-12-06) | Premium feel everywhere | S |
-| 6 | **Verify the unverified features** on the dev PC: Arctis sidetone/auto-off (headset on), Aerox polling rate/sleep/dim/save | Turn 🧪 into ✅ | S |
-| 7 | **Fan curves per temperature source** (curve editor with draggable points shipped 2026-12-06): pick CPU or motherboard temperature per fan | Fine-grained control | S |
+| 1 | **One-click installer** (per-user, no admin: `%LOCALAPPDATA%\Programs\EmberSync`, Start menu, start with Windows, launches the app) | "Start it and everything is there" needs a real install | M |
+| 2 | **Daily-driver week** on the dev PC with the real config instead of the test one | Real bugs only show up in daily use | S |
+| 3 | **24-hour soak test** — memory trend, handles, device reconnects, fan lease | Prove "safe to run forever" | S |
+| 4 | **RAM: one helper call per frame for all sticks** (Eco/Balanced/Smooth already shipped) | Animated RAM still costs ~17 % of a core at Smooth | S |
+| 5 | **Verify unverified settings**: Arctis sidetone/auto-off, Aerox polling/sleep/dim/save | Turn 🧪 into ✅ | S |
+| 6 | **Fan curves per temperature source** (CPU or motherboard) | Case fans should follow the board, not the CPU | S |
 
-## 3. Next — the following few weeks
+## 3. UI track — SignalRGB-level polish
 
-### Hardware breadth (the moat)
-Priority = protocol is documented × we can test it.
+Done on 2026-12-06/07: now-playing bar, collapsible sidebar, big live canvas, settings cards,
+inline colour editor, Monitoring dashboard, draggable fan curves, device Inspector, ARGB
+components, Settings categories, first-run welcome, Marketplace spotlight, "installed — customise?"
+prompt.
+
+| # | Next | Notes |
+|---|---|---|
+| 1 | **Command palette** (Ctrl+K): jump to any page, effect, device or setting | Power users |
+| 2 | **Effect canvas modes**: "Effect preview" ↔ "My devices" toggle on the big canvas | See the effect vs. see your desk |
+| 3 | **Monitoring widgets you can add/remove and reorder** | Like the reference "Add widget" |
+| 4 | **Device images** (simple vector silhouettes per kind) in Devices and Layout | Recognisable at a glance |
+| 5 | **Mini-player window** (always on top, tiny now-playing + brightness) | Quick control while gaming |
+| 6 | **Keyboard navigation and focus rings everywhere** | Accessibility |
+| 7 | **Snapshot tests of every page** with demo devices in CI | Catch UI regressions automatically |
+| 8 | **Lighter UI renderer** (Direct3D 11 or software) — target < 60 MB while open | Today ~100 MB working set (OpenGL driver) |
+
+## 4. Next — hardware and features
+
+### Hardware breadth (priority = documented protocol × we can test it)
 
 | Priority | Family | Notes |
 |---|---|---|
-| 1 | **OpenRGB SDK bridge** | Instantly reaches every device OpenRGB supports for users who run it; protocol already researched |
-| 1 | **Logitech HID++ 2.0** (mice, keyboards, headsets) | Self-describing protocol, huge user base — needs a Logitech device to verify |
-| 2 | Razer mice and more keyboards | Same protocol family as the verified Cynosa Lite |
+| 1 | **OpenRGB SDK bridge** | Instantly reaches everything OpenRGB supports |
+| 1 | **Logitech HID++ 2.0** | Huge user base — needs one Logitech device to verify |
+| 2 | Razer mice, more Razer keyboards | Same protocol as the verified Cynosa Lite |
 | 2 | SteelSeries Apex keyboards, more Rival/Aerox mice | rivalcfg-documented |
-| 2 | Corsair peripherals and RGB RAM (via the new PawnIO path) | Very common |
-| 3 | MSI Mystic Light / Gigabyte RGB Fusion 2 / ASRock Polychrome USB | Other motherboard brands |
-| 3 | WLED on real hardware | Implemented, never tested on a physical controller |
-| 3 | ASUS RX 9070 GPU RGB | Read-only probe found nothing via AMD's API; needs research into a kernel-level I²C path before any write |
+| 2 | Corsair peripherals and Corsair/Kingston RGB RAM (PawnIO path) | Very common |
+| 2 | **More monitoring chips**: other Nuvoton NCT67xx, ITE IT86xx/IT87xx | Most boards; read-only first, each verified before shown |
+| 3 | MSI Mystic Light, Gigabyte RGB Fusion 2, ASRock Polychrome USB | Other board brands |
+| 3 | USB fan hubs and AIOs (Corsair Commander, NZXT, Lian Li) | Fans beyond the motherboard |
+| 3 | WLED on real hardware; ASUS RX 9070 GPU RGB (research first, no writes without approval) | |
 
 ### Features
-- **Macros and key/button remapping**: hardware (onboard) first, then a software macro engine that is switched off in games (anti-cheat-safe).
+- **Sensors on every PC**: offer "Enable fan & temperature monitoring" even without RGB RAM.
+- **Macros and key remapping**: onboard first, then a software engine that is off in games (anti-cheat-safe).
 - **Game integrations** with official APIs only, starting with CS2 Game State Integration.
-- **Plugin device integrations** (`type: "device"`): host-performed HID transfers for VID/PIDs declared in the manifest and approved by the user.
-- **Reactive keyboard effects** (ripple on key press) via Raw Input, and per-key layouts.
-- **Onboard profile sync** where devices support it.
-- **Effect authoring**: a layer/blend system (stack two effects, masks per zone).
+- **Reactive keyboard effects** (ripple on key press) and per-key layouts.
+- **Effect layers**: stack two effects, masks per zone.
+- **Plugin device integrations** (`type: "device"`) for VID/PIDs declared in the manifest.
 
-### Making it lighter
-- **UI renderer**: OpenGL costs ~100 MB working set on AMD (the driver alone maps 80 MB). Try a Direct3D 11 renderer, then a software renderer; target < 60 MB while the window is open.
-- Benchmark audio and screen-ambience CPU and optimise if needed.
-
-## 4. Later — the bigger vision
-- **Auto-update**: opt-in, from GitHub Releases, signed, with rollback — 🟡 needs owner (release process).
-- **Code signing**, so Windows SmartScreen doesn't warn on download — 🟡 needs owner (certificate cost).
-- **Firmware info and update checks** where vendors publish images we may use.
-- **Localisation** (Polish first, since the dev PC runs a Polish Windows), then more languages.
-- **USB fan hubs and AIO coolers** (Corsair Commander, NZXT, Lian Li) — the motherboard fan headers are done.
-- **Sensors without RGB RAM**: today the one-time helper setup is offered when RGB RAM is detected; add an "Enable fan & temperature monitoring" button so every PC can get it.
-- **More monitoring chips**: other Nuvoton NCT67xx and ITE IT86xx/IT87xx (most boards), each verified on real hardware before it is shown.
+## 5. Later — the bigger vision
+- **Auto-update** from GitHub Releases, signed, with rollback — 🟡 needs owner.
+- **Code signing** so SmartScreen doesn't warn — 🟡 needs owner (certificate cost).
+- **Localisation** (Polish first), then more languages.
 - **LCD / screen devices** (AIO screens, keyboard displays).
-- **Marketplace growth**: featured picks, a "verified creator" program, preview GIFs.
+- **Marketplace growth**: preview GIFs, verified creators, ratings without accounts.
 
 ---
 
-## 5. What we can do better
+## 6. What we can do better
 
 | Area | Today | Better |
 |---|---|---|
-| **Testing on hardware** | Manual: the developer asks what the lights look like | A repeatable hardware test script (`embersync-ctl selftest`) that walks through each device with clear red/blue/white prompts |
-| **Accessibility** | High Contrast and Colour-Blind Friendly themes are built in; some status is still shown by colour alone | Always pair colour with an icon/text; full keyboard navigation |
-| **UI tests** | None automated | Snapshot tests of each page with demo devices in CI |
-| **Device verification records** | Spread over the compatibility page and commits | A per-device test log (date, firmware, what was checked) |
-| **Performance tracking** | Numbers measured by hand | A CI benchmark job that fails if render time or memory regress |
-| **Error messages** | Mostly technical | Plain-language messages with a "what to do" line, e.g. "Armoury Crate is also controlling this board — close it" |
-| **Conflict detection** | We tell users to close other RGB apps | Detect running SignalRGB / Armoury Crate / iCUE / Synapse and offer to pause them |
-| **First-run experience** | Opens straight to Home | A short welcome: detected devices → ARGB LED count → pick a starting effect |
-| **ARGB LED count** | Set by hand (the controller can't detect it) | A guided "count your LEDs" flow that lights one LED at a time |
-| **Docs** | Thorough but developer-focused | A short user guide (FAQ, troubleshooting) alongside the developer docs |
+| Testing on hardware | Manual checks with red/blue/white prompts | `embersync-ctl selftest` that walks every device |
+| Accessibility | Colour-blind and high-contrast themes; some status is colour-only | Always pair colour with icon/text; keyboard navigation |
+| Error messages | Mostly technical | Plain language + "what to do" |
+| Conflict detection | We tell users to close other RGB apps | Detect SignalRGB / Armoury Crate / iCUE / Synapse and offer to pause them |
+| ARGB LED count | Components or typed total | Guided "count your LEDs" that lights one LED at a time |
+| Docs | Developer-focused | Short user guide (FAQ, troubleshooting) |
 
-## 6. Known issues / tech debt
+## 7. Known issues / tech debt
 
 | Issue | Impact | Plan |
 |---|---|---|
-| RAM writes are serial, 4 × ~7 ms | Animated RAM effects capped near 30 fps | Batch request (§2.4) |
-| UI memory ~100 MB WS / ~180 MB private | Only while the window is open | Lighter renderer (§3) |
-| Razer Cynosa Lite polling rate unavailable | Setting hidden | Investigate the Windows-side query; maybe a different command class |
-| Arctis sidetone/auto-off, Aerox polling/timers/save unverified | Marked experimental | Verify (§2.7) |
-| WLED never tested on hardware | Marked experimental | Needs a WLED controller |
-| Running from `D:\Rust\target` with a test config | Not how users will run it | Installer (§2.1) |
-| The UI links the engine for effect previews | Slightly bigger UI binary | Acceptable; revisit if size matters |
+| Animated RAM ≈17 % of a core at Smooth (PawnIO busy-waits on SMBus) | CPU while RAM animates | Batched writes (§2.4); Eco setting today |
+| UI memory ~100 MB WS / ~180 MB private | Only while the window is open | Lighter renderer (§3.8) |
+| The first click after the window opens only focuses it | Feels unresponsive once | Investigate egui/winit focus handling |
+| Razer Cynosa Lite polling rate unavailable | Setting hidden | Investigate the query |
+| Arctis sidetone/auto-off, Aerox timers unverified; WLED untested | Marked experimental | Verify (§2.5) |
+| Running from a build folder with a test config | Not how users run it | Installer (§2.1) |
 
-## 7. Decisions needed from the owner 🟡
+## 8. Decisions needed from the owner 🟡
 
-1. App releases (installer, auto-update) when ready — plugin/theme releases and the PR #1 merge were approved and done on 2026-12-06.
+1. App releases (installer, auto-update) when ready.
 2. Code-signing certificate: yes/no, and when.
-3. Which hardware to buy or borrow for the next device families (one Logitech mouse and one Corsair device would unlock the most users).
-4. Licence for reusing Ember Player's D3D11 renderer (Ember Player is GPL-3.0; EmberSync is MIT/Apache) — only if we go the D3D11 route.
+3. Hardware to buy or borrow next (one Logitech mouse + one Corsair device unlock the most users).
+4. Merge `dev` into `main` again (many improvements since PR #1).
 
-## 8. How we'll know it's working
+## 9. How we'll know it's working
 
 | Metric | Target | Today |
 |---|---|---|
-| Service memory (private), idle | < 10 MB | ≈3 MB ✅ |
-| Service CPU, static colour | ≈ 0 % | 0.05 % of a core (QuadCast keep-alive) ✅ |
-| UI memory (working set) while open | < 60 MB | ~100 MB ❌ |
-| Install to working lighting | < 2 minutes, ≤ 1 admin prompt | Developer build today ❌ (installer pending) |
-| Verified device families | 15+ | 7 |
-| 24 h soak: memory growth | < 1 MB | not measured yet |
-| Marketplace listings | 10+ | 22 ✅ |
+| Service memory (private), idle | < 10 MB | ≈4 MB ✅ |
+| Service CPU, static or paused | ≈ 0 % | 0 % ✅ |
+| UI memory while open | < 60 MB | ~100 MB ❌ |
+| Install to working lighting | < 2 min, ≤ 1 admin prompt | Developer build ❌ |
+| Verified device families | 15+ | 8 |
+| 24 h soak memory growth | < 1 MB | not measured |
+| Marketplace listings | 10+ | 25 ✅ |
 
-## 9. How we work (so the roadmap stays honest)
+## 10. How we work
 
-- Nothing is called "supported" until it's been tested on the physical device; everything else is 🧪.
-- One area at a time, committed and pushed often; CI must stay green.
-- Performance numbers are measured, not estimated, and written down in `performance.md`.
+- Nothing is "supported" until tested on the physical device; everything else is 🧪.
+- Small steps, committed and pushed often; CI must stay green.
+- Performance numbers are measured, not estimated (`performance.md`).
 - No merges, releases, permission changes or new repos without the owner's OK.

@@ -114,6 +114,7 @@ pub struct App {
     pub integrations: pages::integrations::State,
     pub cooling: pages::cooling::State,
     pub monitoring: pages::monitoring::State,
+    pub welcome_step: usize,
     pub market: pages::market::State,
     pub settings: pages::settings::State,
 }
@@ -164,6 +165,7 @@ impl App {
             integrations: Default::default(),
             cooling: Default::default(),
             monitoring: Default::default(),
+            welcome_step: 0,
             market: Default::default(),
             settings: Default::default(),
         };
@@ -951,6 +953,8 @@ impl eframe::App for App {
                 }
             });
         pages::market::modals(self, &ctx);
+        pages::market::installed_prompt(self, &ctx);
+        pages::welcome::show(self, &ctx);
         self.theme_trial_ui(&ctx);
         self.toasts_ui(&ctx);
         // Live pages animate at ~30 fps; everything else refreshes once per second. Nothing is

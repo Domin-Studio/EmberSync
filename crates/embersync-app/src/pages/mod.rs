@@ -8,6 +8,7 @@ pub mod market;
 pub mod monitoring;
 pub mod profiles;
 pub mod settings;
+pub mod welcome;
 
 use crate::style::Colors;
 use eframe::egui::{self, Color32, Sense, Stroke, Ui, vec2};
