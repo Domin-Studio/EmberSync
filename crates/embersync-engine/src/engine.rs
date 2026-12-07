@@ -1024,6 +1024,16 @@ impl Engine {
             Request::GetDiagnostics => Response::Diagnostics {
                 report: self.diagnostics(),
             },
+            Request::ResetSettings => {
+                let ram = self.cfg.ram_lighting;
+                self.cfg = ServiceConfig::default();
+                self.cfg.ram_lighting = ram;
+                self.cfg_dirty = true;
+                self.paused_t = None;
+                self.push_fans();
+                self.rebuild();
+                Response::Ok
+            }
             Request::Shutdown => Response::Ok, // handled by the service loop
         })
     }

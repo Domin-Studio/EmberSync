@@ -842,7 +842,7 @@ impl App {
     }
 }
 
-fn nav_item(ui: &mut egui::Ui, col: &Colors, ic: &str, label: &str, selected: bool) -> egui::Response {
+pub fn nav_item(ui: &mut egui::Ui, col: &Colors, ic: &str, label: &str, selected: bool) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 40.0), Sense::click());
     let hover = ui
         .ctx()

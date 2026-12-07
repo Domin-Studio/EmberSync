@@ -10,6 +10,8 @@ pub struct State {
     diag: Option<String>,
     autostart: Option<bool>,
     confirm_quit: bool,
+    page: usize,
+    confirm_reset: bool,
 }
 
 /// Frame-rate choices for animated effects and for RAM (whose frames cost CPU, see performance.md).
@@ -53,6 +55,8 @@ fn row(
 ) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
+            // Leave room for the control on the right so long help text wraps instead of overlapping.
+            ui.set_max_width((ui.available_width() - 380.0).max(200.0));
             ui.label(RichText::new(label).color(col.text));
             if !help.is_empty() {
                 ui.label(RichText::new(help).size(11.5).color(col.muted));
@@ -77,8 +81,26 @@ fn pick(choices: &[(u8, &'static str)], value: u8) -> (usize, Vec<&'static str>)
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let col = app.colors.clone();
     let Some(st) = app.state.clone() else { return };
-    egui::ScrollArea::vertical().show(ui, |ui| {
+    ui.horizontal_top(|ui| {
+        ui.allocate_ui_with_layout(
+            vec2(200.0, ui.available_height()),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.set_width(200.0);
+                for (i, (glyph, name)) in PAGES.iter().enumerate() {
+                    let sel = app.settings.page == i;
+                    if crate::app::nav_item(ui, &col, glyph, name, sel).clicked() {
+                        app.settings.page = i;
+                    }
+                }
+            },
+        );
+        ui.add_space(12.0);
+        let page = app.settings.page;
+        ui.vertical(|ui| {
+        egui::ScrollArea::vertical().id_salt("settings").show(ui, |ui| {
         // ------------------------------------------------ general
+        if page == 0 {
         section(ui, &col, icon::SLIDERS_HORIZONTAL, "General", |ui| {
             let mut autostart = *app
                 .settings
@@ -147,8 +169,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 app.send(Request::SetRender { render });
             }
         });
+        }
 
         // ------------------------------------------------ appearance
+        if page == 1 {
         section(ui, &col, icon::PALETTE, "Appearance", |ui| {
             let current = app.ui_cfg.theme.clone();
             let themes: Vec<_> = app
@@ -278,8 +302,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 );
             }
         });
+        }
+        if page == 2 {
+            privacy(ui, &col);
+        }
 
         // ------------------------------------------------ diagnostics
+        if page == 3 {
         section(ui, &col, icon::STETHOSCOPE, "Diagnostics", |ui| {
             ui.horizontal(|ui| {
                 if kit::ghost(ui, &col, &format!("{}  Generate report", icon::FILE_TEXT)).clicked()
@@ -293,6 +322,22 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 if kit::ghost(ui, &col, &format!("{}  Restart service", icon::ARROWS_CLOCKWISE)).clicked() {
                     crate::platform::restart_service();
                     app.toast("Service restarted");
+                }
+                let text = if app.settings.confirm_reset { "Click again to reset everything" } else { "Reset all settings" };
+                let r = ui.add(egui::Button::new(RichText::new(format!("{}  {text}", icon::ARROW_COUNTER_CLOCKWISE)).color(col.danger)).frame(false));
+                if r.on_hover_text("Profiles, layout, effects, fan control and appearance go back to defaults. The previous settings are kept as a .bak file.").clicked() {
+                    if app.settings.confirm_reset {
+                        app.settings.confirm_reset = false;
+                        if app.send(Request::ResetSettings) {
+                            let declined = app.ui_cfg.ram_setup_declined;
+                            app.ui_cfg = crate::style::UiConfig { ram_setup_declined: declined, ..Default::default() };
+                            app.ui_cfg.save();
+                            app.apply_theme(embersync_theme::DEFAULT_THEME, false);
+                            app.toast("Settings reset to defaults");
+                        }
+                    } else {
+                        app.settings.confirm_reset = true;
+                    }
                 }
             });
             if let Some(r) = app.settings.diag.clone() {
@@ -329,8 +374,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 );
             }
         });
+        }
 
         // ------------------------------------------------ about
+        if page == 4 {
         section(ui, &col, icon::INFO, "About", |ui| {
             ui.horizontal(|ui| {
                 crate::widgets::logo(ui, 40.0);
@@ -390,5 +437,64 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
                 });
             });
         });
+        }
+    });
+    });
+    });
+}
+
+/// Settings categories (left list).
+const PAGES: [(&str, &str); 5] = [
+    (icon::SLIDERS_HORIZONTAL, "General"),
+    (icon::PALETTE, "Appearance"),
+    (icon::SHIELD_CHECK, "Privacy"),
+    (icon::STETHOSCOPE, "Diagnostics"),
+    (icon::INFO, "About"),
+];
+
+/// What EmberSync does and doesn't do with your data and your PC.
+fn privacy(ui: &mut egui::Ui, col: &crate::style::Colors) {
+    section(ui, col, icon::SHIELD_CHECK, "Privacy", |ui| {
+        for (glyph, title, text) in [
+            (
+                icon::USER_CIRCLE_MINUS,
+                "No account",
+                "EmberSync works fully without signing in. There is no account system.",
+            ),
+            (
+                icon::CHART_BAR,
+                "No telemetry",
+                "No usage statistics, crash reports or analytics are collected or sent.",
+            ),
+            (
+                icon::GLOBE,
+                "Network only on request",
+                "The app only goes online when you open the Marketplace, and only to GitHub. The background service never uses the network (except WLED controllers you add).",
+            ),
+            (
+                icon::MICROPHONE_SLASH,
+                "Audio and screen",
+                "Audio and screen effects analyse what's playing in memory, only while such an effect runs. Nothing is recorded; the microphone is never used.",
+            ),
+            (
+                icon::CPU,
+                "Hardware access",
+                "Elevated access is used only by the small RAM/fan helper you approved once, through the signed PawnIO driver, with write allow-lists.",
+            ),
+            (
+                icon::FOLDER,
+                "Your files",
+                "Settings, profiles and logs stay in your user folder. Diagnostic reports are only created when you ask, and stay on your PC.",
+            ),
+        ] {
+            ui.horizontal_top(|ui| {
+                ui.label(RichText::new(glyph).size(20.0).color(col.accent));
+                ui.vertical(|ui| {
+                    ui.label(RichText::new(title).font(kit::semibold(13.5)).color(col.text));
+                    ui.label(RichText::new(text).size(12.5).color(col.muted));
+                });
+            });
+            ui.add_space(8.0);
+        }
     });
 }

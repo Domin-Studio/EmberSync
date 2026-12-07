@@ -128,6 +128,9 @@ pub enum Request {
         id: String,
     },
     GetDiagnostics,
+    /// Restore default settings (profiles, layout, effects, fans). Keeps the one-time hardware
+    /// setup state; the previous settings remain in the automatic `.bak` backup.
+    ResetSettings,
     Shutdown,
 }
 
